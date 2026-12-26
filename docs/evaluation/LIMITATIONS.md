@@ -1,5 +1,11 @@
 # Evaluation limitations
 
+> **Historical record.** This page describes the original Part 1 VAmPI
+> no-policy run and is preserved unchanged. The release-candidate branch
+> corrected the rules and re-measured this target; see
+> [`RELEASE_CANDIDATE_RESULTS.md`](RELEASE_CANDIDATE_RESULTS.md) for the
+> current limitations and measurements.
+
 This page describes the original Part 1 VAmPI no-policy run. See the
 [Part 2 endpoint-policy results](POLICY_RESULTS.md) for the paired policy
 experiment and the independent second-API cross-check.

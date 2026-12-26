@@ -265,7 +265,8 @@ def build_handler() -> type[BaseHTTPRequestHandler]:
             except ValueError:
                 length = 0
             body = self.rfile.read(length) if length > 0 else None
-            response = handle_request(method, self.path, token, body)
+            path = self.path.split("?", 1)[0]
+            response = handle_request(method, path, token, body)
             payload = response.body()
             self.send_response(response.status)
             self.send_header("Content-Type", "application/json")

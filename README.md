@@ -27,7 +27,7 @@ flowchart LR
 | `capture` | HAR and raw-dictionary ingestion, normalization, configurable sensitive-header handling |
 | `replay` | HTTP replay using bearer tokens, cookies, API keys, or custom headers |
 | `compare` | Deterministic response comparison and volatile-field suppression |
-| `detect` | BOLA, BFLA, BOPLA, missing-authorization signals, and matrix analysis |
+| `detect` | BOLA, BFLA, BOPLA, missing-authorization signals, nested property analysis, and matrix analysis |
 | `policy` | Optional explicit declarations for public or role-restricted endpoints |
 | `report` | Deterministic JSON and Markdown reports with evidence traceability |
 | `pipeline` / `cli` | Stage orchestration and `charon analyze` command |
@@ -129,14 +129,28 @@ captures before sharing or committing them.
 
 ## Evaluation
 
-See the [local VAmPI evaluation](docs/evaluation/SETUP.md), its
-[ground-truth labels](docs/evaluation/ground_truth.json),
+Release-candidate detection was measured against three authorized, disposable
+local targets. See
+[the release-candidate results](docs/evaluation/RELEASE_CANDIDATE_RESULTS.md)
+for exact precision/recall, case-level observations, resource consumption and
+residual limitations. The targets are:
+
+* **VAmPI** (pinned, `vulnerable=1`, loopback only) with source-derived labels.
+* **A labelled local fixture** (`docs/evaluation/local_fixture_api.py`) with
+  positive and negative controls for every built-in rule, including nested
+  property exposure and legitimate role-based access.
+* **ShopAPI** (OWASP API Top 10 Lab, pinned, loopback only) as an independent
+  cross-check.
+
+The historical Part 1 and Part 2 evidence is preserved in
 [measured results](docs/evaluation/RESULTS.md),
 [endpoint-policy comparison and second-API cross-check](docs/evaluation/POLICY_RESULTS.md),
-and [limitations](docs/evaluation/LIMITATIONS.md). These historical runners predate mandatory CLI scope and require migration before reuse. They refuse non-loopback URLs and redirects
-outside the original loopback origin. Reruns default to fresh temporary output
-directories, and any explicitly selected nonempty directory is refused to
-preserve checked-in raw results.
+and [limitations](docs/evaluation/LIMITATIONS.md); see
+[the evaluation setup](docs/evaluation/SETUP.md) for the pinned targets. The
+runners were migrated to the mandatory `--scope` requirement. They refuse
+non-loopback URLs and redirects outside the original loopback origin. Reruns
+default to fresh temporary output directories, and any explicitly selected
+nonempty directory is refused to preserve checked-in raw results.
 
 ## OWASP API Security Top 10 mapping
 
@@ -159,4 +173,7 @@ scope or expected impact is unclear.
 
 ## License
 
-Package metadata lists MIT. Owner confirmation and a license file are pending.
+Charon is distributed under the MIT License; see [LICENSE](LICENSE). The
+package metadata declares `License-Expression: MIT`. The repository has
+multiple commit authors, so the copyright holder and attribution line in
+`LICENSE` are written as "Charon contributors" pending owner confirmation.

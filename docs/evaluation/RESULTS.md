@@ -1,5 +1,11 @@
 # VAmPI evaluation results
 
+> **Historical record.** These are the Part 1 VAmPI results from an earlier
+> revision. They are preserved unchanged. The release-candidate branch
+> corrected the BOLA/BFLA/BOPLA rules and re-ran this target; see
+> [`RELEASE_CANDIDATE_RESULTS.md`](RELEASE_CANDIDATE_RESULTS.md) for the
+> current measurements.
+
 These are the Part 1 VAmPI results. The original raw report is preserved; the
 ground-truth scope and derived summaries/metrics have been revised where a
 negative label was not defensible. See the [Part 2 endpoint-policy comparison
