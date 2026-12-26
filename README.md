@@ -90,6 +90,21 @@ configurable header name, and extra headers. Prefer a protected credentials
 file over inline command-line secrets because shell history and process listings
 can expose inline values.
 
+For baseline authentication classification, `Authorization`,
+`Proxy-Authorization`, `X-API-Key`, and `X-Auth-Token` are recognized by name.
+A visible `Cookie` counts only for a known session-cookie name; the default
+capture redacts cookie *names and values*, so an undeclared redacted Cookie is
+**unknown**, not proof of either authentication or its absence. For a
+cookie-authenticated API, explicitly add `"auth_header_names": ["cookie"]` to
+the replay credential entry alongside its `cookies` array. A custom
+`api_key_header` is recognized automatically when `api_key` is supplied; for
+custom auth in `extra_headers`, list only the actual authentication header
+names in `auth_header_names` (for example `"X-Login-Session"`). Ordinary
+tracking cookies and arbitrary extra headers do not count. Library callers
+may also set `RuleConfig(auth_header_names=frozenset({...}))`. The CLI redacts
+explicitly declared custom auth headers in baseline artifacts; treat raw
+capture files as sensitive regardless.
+
 Formats: `json`, `markdown`, and `both`. The CLI also supports
 `charon version`; run `charon analyze --help` for options.
 

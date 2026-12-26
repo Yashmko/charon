@@ -88,9 +88,12 @@ class RuleConfig:
     #: signal (or an intentionally public route), not an object-owner
     #: exposure.
     bola_require_authenticated_baseline: bool = True
-    #: Minimum ownership-inference confidence used to suppress BOLA when the
-    #: inferred owner is neither the baseline account nor the replay identity
-    #: (for example a public collection with no single owner).
+    #: Custom baseline auth headers explicitly designated by the operator;
+    #: "cookie" can be declared for a custom session method when capture has
+    #: redacted its name. Arbitrary extra headers are not auth by default.
+    auth_header_names: frozenset[str] = frozenset()
+    #: Minimum confidence for labelling the inferred owner relationship in
+    #: BOLA evidence. A third-party owner never suppresses an observed grant.
     bola_owner_confidence_threshold: float = 0.8
     #: Baseline status codes that constitute a function-level *authorization*
     #: denial for BFLA. Restricted to ``403 Forbidden`` by default: ``401`` is
@@ -169,17 +172,15 @@ class BolaRule:
     * both the baseline and replay access decisions are ``GRANTED``;
     * the cross-account response body is materially equivalent to the
       baseline (no remaining body field-diffs after volatile stripping);
-    * the baseline request carried an authentication header (configured by
-      :attr:`RuleConfig.bola_require_authenticated_baseline`);
-    * ownership, when confidently known, does not belong to a third party
-      (i.e. the object belongs to the baseline account or the replay
-      identity).
+    * the baseline request carried a recognizable authentication credential
+      (configured by :attr:`RuleConfig.bola_require_authenticated_baseline`).
 
     The body-equivalence requirement is the key false-positive guard: if the
     other account received a redacted/different body, access was effectively
-    constrained and no defensible exposure finding exists. The authentication
-    requirement keeps intentionally public or unauthenticated routes from
-    being reported as object-owner exposures.
+    constrained and no defensible exposure finding exists. Confidently inferred
+    *third-party* ownership is recorded, never used to suppress two non-owners
+    reading the same protected object. Ownership is an inference, not proof of
+    the endpoint's policy; intentionally public routes need an endpoint policy.
     """
 
     config: RuleConfig = field(default_factory=RuleConfig)
@@ -201,25 +202,37 @@ class BolaRule:
             return None
         if (
             self.config.bola_require_authenticated_baseline
-            and not has_auth_header(item)
+            and not has_auth_header(
+                item, auth_header_names=self.config.auth_header_names
+            )
         ):
             return None
+        subject = _subject(item)
         owner_info = item.ownership.owner_with_confidence(
             item.baseline_exchange.url
         )
         if owner_info is not None:
             owner, confidence = owner_info
-            if (
-                confidence >= self.config.bola_owner_confidence_threshold
-                and owner != item.baseline_exchange.account_label
-                and owner != item.replay_request.identity.label
-            ):
-                return None
+            subject["inferred_owner"] = Provenanced.derived(owner)
+            subject["owner_inference_confidence"] = Provenanced.derived(
+                str(confidence)
+            )
+            if confidence < self.config.bola_owner_confidence_threshold:
+                relationship = "uncertain"
+            elif owner == item.baseline_exchange.account_label:
+                relationship = "baseline-inferred-owner"
+            elif owner == item.replay_request.identity.label:
+                relationship = "replay-inferred-owner"
+            else:
+                relationship = "third-party-inferred-owner"
+            subject["ownership_relationship"] = Provenanced.derived(
+                relationship
+            )
         return RuleMatch(
             rule_id=self.rule_id,
             owasp_class=OwaspClass.API1_BOLA,
             severity=self.config.bola_severity,
-            subject=_subject(item),
+            subject=subject,
         )
 
 

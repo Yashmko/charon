@@ -2,7 +2,8 @@
 """Run Charon against the labelled, disposable local authorization fixture.
 
 The fixture (``local_fixture_api.py``) is started in-process on an ephemeral
-loopback port. This runner captures one baseline exchange per labelled case,
+loopback port. This runner captures each labelled baseline plus an owner
+baseline for the third-party object case (to establish direct owner evidence),
 replays every capture under each replay identity with the normal Charon CLI,
 and writes exact precision/recall metrics derived from
 ``local_fixture_ground_truth.json``.
@@ -44,6 +45,11 @@ ANONYMOUS = "anonymous"
 CASES: tuple[tuple[str, str, str, str | None, str], ...] = (
     ("bola-object-read", "GET", "/objects/101", "alice-token", ALICE),
     ("bola-foreign-object", "GET", "/objects/102", "alice-token", ALICE),
+    ("bola-third-party-object", "GET", "/objects/103", "alice-token", ALICE),
+    (
+        "bola-third-party-owner-only", "GET", "/objects/103/private",
+        "carol-token", CAROL,
+    ),
     ("bola-owner-only", "GET", "/objects/101/private", "alice-token", ALICE),
     ("bopla-nested-exposure", "GET", "/directory", None, ANONYMOUS),
     ("bopla-redacted", "GET", "/directory/redacted", None, ANONYMOUS),
@@ -58,6 +64,13 @@ CASES: tuple[tuple[str, str, str, str | None, str], ...] = (
     ),
     ("public-status", "GET", "/public/status", None, ANONYMOUS),
     ("authn-required", "GET", "/objects/102/private", None, ANONYMOUS),
+)
+
+# An additional owner baseline for the *same* object URL gives the ownership
+# engine direct evidence that Carol owns it. It is labelled with the same
+# positive case; case/class metrics count unique cases, not replay pairs.
+OWNER_BASELINE_SEEDS: tuple[tuple[str, str, str, str, str], ...] = (
+    ("bola-third-party-object", "GET", "/objects/103", "carol-token", CAROL),
 )
 
 REPLAY_CREDENTIALS: tuple[tuple[str, str], ...] = (
@@ -373,6 +386,25 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit(
                     f"Runner case {case_id} does not match its ground-truth "
                     "label."
+                )
+            records.append(
+                _capture(
+                    base_url,
+                    case_id=case_id,
+                    method=method,
+                    path=path,
+                    token=token,
+                    account_label=account,
+                    expected_status=case["baseline_status_code"],
+                    timeout=args.timeout,
+                )
+            )
+
+        for case_id, method, path, token, account in OWNER_BASELINE_SEEDS:
+            case = expected_by_id[case_id]
+            if case["method"] != method or case["path"] != path:
+                raise SystemExit(
+                    f"Owner baseline {case_id} does not match its labelled case."
                 )
             records.append(
                 _capture(

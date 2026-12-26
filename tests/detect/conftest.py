@@ -7,7 +7,7 @@ over genuine model artifacts (and the DetectionInput consistency checks pass).
 from __future__ import annotations
 
 import pytest
-from charon.capture import CaptureRecorder, RawExchange, RawMessage
+from charon.capture import CaptureConfig, CaptureRecorder, RawExchange, RawMessage
 from charon.compare import ComparisonEngine
 from charon.detect import DetectionInput
 from charon.model import (
@@ -29,9 +29,15 @@ def make_baseline(
     status_code: int = 200,
     body: bytes | None = b'{"id": 8821, "owner": "userA"}',
     include_auth: bool = True,
+    request_headers: tuple[tuple[str, str], ...] | None = None,
+    capture_config: CaptureConfig | None = None,
 ) -> CapturedExchange:
-    recorder = CaptureRecorder()
-    headers = _JSON + _AUTH if include_auth else _JSON
+    recorder = CaptureRecorder(config=capture_config)
+    headers = (
+        request_headers
+        if request_headers is not None
+        else (_JSON + _AUTH if include_auth else _JSON)
+    )
     return recorder.record(
         RawExchange(
             account_label=account_label,
@@ -77,6 +83,9 @@ def make_input(
     baseline_status: int = 200,
     baseline_body: bytes | None = b'{"id": 8821, "owner": "userA"}',
     baseline_include_auth: bool = True,
+    baseline_request_headers: tuple[tuple[str, str], ...] | None = None,
+    capture_config: CaptureConfig | None = None,
+    configured_auth_header_names: frozenset[str] = frozenset(),
     replay_identity: str = "userB",
     replay_status: int = 200,
     replay_body: bytes | None = b'{"id": 8821, "owner": "userA"}',
@@ -88,6 +97,8 @@ def make_input(
         status_code=baseline_status,
         body=baseline_body,
         include_auth=baseline_include_auth,
+        request_headers=baseline_request_headers,
+        capture_config=capture_config,
     )
     request = make_replay_request(baseline, identity_label=replay_identity)
     result = make_replay_result(
@@ -100,6 +111,7 @@ def make_input(
         replay_request=request,
         replay_result=result,
         ownership=ownership if ownership is not None else OwnershipMap(),
+        configured_auth_header_names=configured_auth_header_names,
     )
 
 

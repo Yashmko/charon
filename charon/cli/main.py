@@ -27,10 +27,12 @@ from pathlib import Path
 from typing import Any
 
 from charon.capture import (
+    CaptureConfig,
     CaptureRecorder,
     HarCaptureBackend,
     RawDictCaptureBackend,
 )
+from charon.capture.config import DEFAULT_SENSITIVE_HEADERS
 from charon.capture.errors import CaptureError
 from charon.cli.safety import preflight
 from charon.model import CapturedExchange
@@ -80,7 +82,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
             "Path to a JSON file containing an array of credential objects. "
             "Each object has a 'label' and one of: 'bearer_token', 'api_key', "
             "'cookies' (array of {name, value} objects), 'extra_headers' "
-            "(array of {name, value} objects). "
+            "(array of {name, value} objects). Optional 'auth_header_names' "
+            "explicitly marks custom headers or Cookie as authentication. "
             "[Recommended for production use; avoids secret exposure via "
             "shell history or process listings.]"
         ),
@@ -234,6 +237,9 @@ def _load_credentials(args: argparse.Namespace) -> list[ReplayCredential]:
                         (h["name"], h["value"])
                         for h in entry.get("extra_headers", [])
                     ),
+                    auth_header_names=frozenset(
+                        entry.get("auth_header_names", [])
+                    ),
                 )
             )
 
@@ -380,8 +386,25 @@ def main(
 
 def _analyze(args: argparse.Namespace, transport: TransportProtocol | None) -> int:
     raw_captures = _load_captures(args.input)
+    credentials = _load_credentials(args)
+    if not credentials:
+        print(
+            "No credentials provided. Use --credentials or --credential.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # The explicitly configured custom auth header and API-key names are
+    # sensitive in baseline captures too, not only in replay artifacts.
+    sensitive_names = set(DEFAULT_SENSITIVE_HEADERS)
+    for credential in credentials:
+        sensitive_names.update(credential.auth_header_names)
+        if credential.api_key is not None:
+            sensitive_names.add(credential.api_key_header.lower())
+    recorder = CaptureRecorder(
+        CaptureConfig(sensitive_headers=frozenset(sensitive_names))
+    )
     # -- Parse captures into CapturedExchanges --
-    recorder = CaptureRecorder()
     input_path = Path(args.input)
     if input_path.suffix.lower() == ".har":
         exchanges: list[CapturedExchange] = []
@@ -404,14 +427,6 @@ def _analyze(args: argparse.Namespace, transport: TransportProtocol | None) -> i
             f"Loaded {len(exchanges)} exchange(s).",
             file=sys.stderr,
         )
-
-    credentials = _load_credentials(args)
-    if not credentials:
-        print(
-            "No credentials provided. Use --credentials or --credential.",
-            file=sys.stderr,
-        )
-        return 1
 
     try:
         preflight(args.scope, exchanges, credentials, args.timeout, args.allow_writes)

@@ -112,10 +112,31 @@ def _ownership(owner: str, *, confidence: float = 0.85) -> OwnershipMap:
     )
 
 
-def test_bola_does_not_fire_when_confident_owner_is_a_third_party() -> None:
-    # A public collection with no single owner: neither identity owns it, so
-    # the matching body is not an object-owner exposure.
-    item = make_input(ownership=_ownership("userC"))
+def test_bola_preserves_third_party_owner_exposure() -> None:
+    # Both baseline and replay identities read a third user's object. The
+    # inferred owner is context, not a reason to discard these observed grants.
+    item = make_input(
+        baseline_body=b'{"id":8821,"owner":"userC","name":"private"}',
+        replay_body=b'{"id":8821,"owner":"userC","name":"private"}',
+        ownership=_ownership("userC"),
+    )
+    match = BolaRule().evaluate(item)
+    assert match is not None
+    assert match.subject["ownership_confirmed"].value == "false"
+    assert match.subject["inferred_owner"].value == "userC"
+    assert match.subject["owner_inference_confidence"].value == "0.85"
+    assert match.subject["ownership_relationship"].value == (
+        "third-party-inferred-owner"
+    )
+
+
+def test_bola_does_not_flag_protected_third_party_object_when_replay_denied() -> None:
+    item = make_input(
+        baseline_body=b'{"id":8821,"owner":"userC","name":"private"}',
+        replay_status=403,
+        replay_body=b'{"error":"not your object"}',
+        ownership=_ownership("userC"),
+    )
     assert BolaRule().evaluate(item) is None
 
 
@@ -129,7 +150,9 @@ def test_bola_fires_when_owner_is_the_replay_identity() -> None:
 def test_bola_ignores_low_confidence_ownership_inference() -> None:
     # Weak account-label matches must not suppress a defensible finding.
     item = make_input(ownership=_ownership("userC", confidence=0.6))
-    assert BolaRule().evaluate(item) is not None
+    match = BolaRule().evaluate(item)
+    assert match is not None
+    assert match.subject["ownership_relationship"].value == "uncertain"
 
 
 def test_bfla_does_not_fire_on_401_baseline() -> None:

@@ -124,6 +124,7 @@ class DetectionEngine:
                     replay_request=item.replay_request,
                     replay_result=item.replay_result,
                     ownership=ownership,
+                    configured_auth_header_names=item.configured_auth_header_names,
                 )
                 for item in inputs
             )

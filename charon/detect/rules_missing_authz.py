@@ -4,7 +4,11 @@ from dataclasses import dataclass, field
 
 from charon.detect.input import DetectionInput
 from charon.detect.rules import RuleConfig, RuleMatch, _subject
-from charon.detect.signals import has_auth_header, sensitive_field_names
+from charon.detect.signals import (
+    AuthSignal,
+    authentication_signal,
+    sensitive_field_names,
+)
 from charon.model import AccessDecision, OwaspClass
 
 __all__ = ["MissingAuthzRule"]
@@ -18,7 +22,8 @@ class MissingAuthzRule:
 
     * the replay ran under a *different* identity than the baseline account;
     * the replay access decision is ``GRANTED``;
-    * the baseline request carried no authentication header;
+    * the baseline request has no recognizable or ambiguous authentication
+      header (a redacted Cookie of unknown purpose is not proof of absence);
     * the baseline response body contains at least one sensitive property
       field.
 
@@ -43,7 +48,9 @@ class MissingAuthzRule:
             return None
         if sensitive_field_names(item) == ():
             return None
-        if has_auth_header(item):
+        if authentication_signal(
+            item, auth_header_names=self.config.auth_header_names
+        ) is not AuthSignal.ABSENT:
             return None
         return RuleMatch(
             rule_id=self.rule_id,

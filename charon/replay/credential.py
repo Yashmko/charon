@@ -50,7 +50,13 @@ class ReplayCredential:
     :param api_key_header: Header name to carry the API key. Defaults to
         ``X-API-Key``.
     :param extra_headers: Arbitrary additional headers (e.g. custom auth).
-        Applied verbatim; redacted in artifacts only if the name is sensitive.
+        Applied verbatim to transport; replay artifacts redact their values.
+        Baseline capture redaction must be configured separately (the CLI
+        does so for names explicitly declared in ``auth_header_names``).
+    :param auth_header_names: Optional explicit declaration of which supplied
+        extra headers (or Cookie) are authentication methods. An arbitrary
+        extra header or tracking cookie is not treated as auth by default.
+        Names only; credential values remain runtime-only.
     """
 
     label: str
@@ -59,6 +65,18 @@ class ReplayCredential:
     api_key: str | None = field(default=None, repr=False)
     api_key_header: str = "X-API-Key"
     extra_headers: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    auth_header_names: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        declared = frozenset(name.lower() for name in self.auth_header_names)
+        supplied = {name.lower() for name, _ in self.extra_headers}
+        if self.cookies:
+            supplied.add("cookie")
+        if not declared <= supplied or "" in declared:
+            raise ValueError(
+                "auth_header_names must name supplied extra headers or Cookie."
+            )
+        object.__setattr__(self, "auth_header_names", declared)
 
     @property
     def identity(self) -> ReplayIdentity:

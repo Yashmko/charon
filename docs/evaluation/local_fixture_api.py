@@ -75,6 +75,12 @@ _FIXTURE_OBJECTS: tuple[dict[str, Any], ...] = (
         "owner": "bob",
         "name": "bob-notebook",
     },
+    {
+        "id": 103,
+        "owner_id": 3,
+        "owner": "carol",
+        "name": "carol-private-notebook",
+    },
 )
 
 _TOKENS: dict[str, dict[str, Any]] = {

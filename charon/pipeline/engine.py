@@ -318,11 +318,15 @@ class Pipeline:
             )
 
         comparison = self._compare.compare(exchange, execution.result)
+        configured_auth_names = credential.auth_header_names
+        if credential.api_key is not None:
+            configured_auth_names |= frozenset({credential.api_key_header.lower()})
         detection_input = DetectionInput(
             comparison=comparison,
             baseline_exchange=exchange,
             replay_request=execution.request,
             replay_result=execution.result,
+            configured_auth_header_names=configured_auth_names,
         )
         return PipelineArtifact(
             exchange=exchange,

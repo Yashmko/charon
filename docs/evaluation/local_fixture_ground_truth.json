@@ -60,6 +60,26 @@
       "rationale": "The same missing ownership check lets the baseline identity read an object owned by the replay identity (Bob's object 102)."
     },
     {
+      "id": "bola-third-party-object",
+      "method": "GET",
+      "path": "/objects/103",
+      "baseline_status_code": 200,
+      "baseline_identity": "alice",
+      "expected_result": "vulnerable",
+      "expected_classes": ["API1"],
+      "rationale": "Carol owns protected object 103; Alice (baseline) and Bob (replay) are both non-owners, yet GET /objects/{id} returns it unchanged. A second owner baseline under Carol on the same URL establishes a direct 0.85 ownership inference. That inference cannot suppress the exposure."
+    },
+    {
+      "id": "bola-third-party-owner-only",
+      "method": "GET",
+      "path": "/objects/103/private",
+      "baseline_status_code": 200,
+      "baseline_identity": "carol",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "Carol can read her protected object, but both non-owner replay identities (Bob and Dave) get 403. A third-party owner by itself is not a finding; the observed replay denial enforces the boundary."
+    },
+    {
       "id": "bola-owner-only",
       "method": "GET",
       "path": "/objects/101/private",

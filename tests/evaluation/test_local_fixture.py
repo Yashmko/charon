@@ -32,6 +32,13 @@ def test_fixture_route_behaviour(fixture_module: dict[str, Any]) -> None:
     # Broken object authorization: any authenticated identity reads object 101.
     assert handle("GET", "/objects/101", "alice-token", None).status == 200
     assert handle("GET", "/objects/101", "bob-token", None).status == 200
+    # Two non-owners can read Carol's object; the owner can read it too.
+    assert handle("GET", "/objects/103", "alice-token", None).status == 200
+    assert handle("GET", "/objects/103", "bob-token", None).status == 200
+    assert handle("GET", "/objects/103", "carol-token", None).status == 200
+    assert handle("GET", "/objects/103/private", "carol-token", None).status == 200
+    assert handle("GET", "/objects/103/private", "bob-token", None).status == 403
+    assert handle("GET", "/objects/103/private", "dave-token", None).status == 403
 
     # Owner-only route: a non-owner is forbidden.
     assert handle("GET", "/objects/101/private", "alice-token", None).status == 200
@@ -108,7 +115,7 @@ def test_summarize_counts_multilabel_positives_and_negatives() -> None:
 
     report = {
         "mode": "deterministic",
-        "finding_count": 5,
+        "finding_count": 7,
         "findings": [
             finding(
                 "f1",
@@ -121,6 +128,10 @@ def test_summarize_counts_multilabel_positives_and_negatives() -> None:
                 "authz.bola.cross-account-object-exposure",
                 "GET",
                 "/objects/102",
+            ),
+            finding(
+                "f-third", "authz.bola.cross-account-object-exposure", "GET",
+                "/objects/103",
             ),
             finding(
                 "f3", "authz.bopla.excessive-data-exposure", "GET", "/directory"
@@ -139,7 +150,7 @@ def test_summarize_counts_multilabel_positives_and_negatives() -> None:
     }
     summary = runner["_summarize"](ground_truth, report, policy_file=None)
     metrics = {item["classification"]: item for item in summary["metrics"]}
-    assert metrics["API1"]["true_positives"] == 2
+    assert metrics["API1"]["true_positives"] == 3
     assert metrics["API1"]["false_positives"] == 0
     assert metrics["API1"]["precision_exact"] == "1"
     assert metrics["API3"]["true_positives"] == 1
@@ -198,6 +209,36 @@ def test_local_fixture_end_to_end(tmp_path: Path) -> None:
     metrics = {item["classification"]: item for item in summary["metrics"]}
     assert metrics["API1"]["precision_exact"] == "1"
     assert metrics["API1"]["recall_exact"] == "1"
+    assert metrics["API1"]["true_positives"] == 3
+    assert metrics["API1"]["false_positives"] == 0
+    case_results = {case["case_id"]: case for case in summary["case_results"]}
+    assert case_results["bola-third-party-object"]["observed_classes"] == ["API1"]
+    assert case_results["bola-third-party-owner-only"]["observed_classes"] == []
+    report = json.loads(
+        (tmp_path / "charon-report.json").read_text(encoding="utf-8")
+    )
+    assert any(
+        owner["owning_account"] == "carol" and owner["confidence"] == 0.85
+        and owner["url"].endswith("/objects/103")
+        for owner in report["ownership"]
+    )
+    third_party = [
+        finding for finding in report["findings"]
+        if any(
+            fact["name"] == "url" and fact["value"].endswith("/objects/103")
+            for fact in finding["observed_facts"]
+        )
+        and any(
+            fact["name"] == "baseline_account" and fact["value"] == "alice"
+            for fact in finding["observed_facts"]
+        )
+    ]
+    assert third_party
+    for finding in third_party:
+        facts = {fact["name"]: fact["value"] for fact in finding["derived_facts"]}
+        assert facts["inferred_owner"] == "carol"
+        assert facts["ownership_relationship"] == "third-party-inferred-owner"
+        assert finding["trace"]["replay_request_ids"]
     assert metrics["API3"]["precision_exact"] == "1"
     assert metrics["API3"]["recall_exact"] == "1"
     assert metrics["internal:missing-authorization"]["true_positives"] == 1

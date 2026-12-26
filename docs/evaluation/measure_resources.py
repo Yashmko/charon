@@ -32,6 +32,7 @@ from local_fixture_api import serve_on_loopback  # noqa: E402
 from run_local_fixture_eval import (  # noqa: E402
     CASES,
     GROUND_TRUTH_PATH,
+    OWNER_BASELINE_SEEDS,
     REPLAY_CREDENTIALS,
     _capture,
 )
@@ -78,7 +79,7 @@ def main() -> int:
                 expected_status=status_by_id[case_id],
                 timeout=8.0,
             )
-            for case_id, method, path, token, account in CASES
+            for case_id, method, path, token, account in CASES + OWNER_BASELINE_SEEDS
         ]
         records = _scaled(records, args.scale)
         credentials = [
