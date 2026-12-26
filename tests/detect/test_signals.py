@@ -44,6 +44,16 @@ def test_count_data_fields_ignores_non_json_bodies() -> None:
     assert count_data_fields(item) == 0
 
 
+def test_count_data_fields_ignores_oversized_bodies() -> None:
+    from charon.detect.signals import MAX_BODY_BYTES_FOR_FIELD_ANALYSIS
+
+    body = (
+        b'{"id": 1, "pad": "' + b"x" * MAX_BODY_BYTES_FOR_FIELD_ANALYSIS + b'"}'
+    )
+    item = make_input(baseline_include_auth=False, baseline_body=body)
+    assert count_data_fields(item) == 0
+
+
 def test_sensitive_field_names_are_nested_and_deduplicated() -> None:
     body = (
         b'{"users": [{"username": "a", "password": "h1"},'

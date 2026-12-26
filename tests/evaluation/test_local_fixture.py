@@ -185,7 +185,9 @@ def test_local_fixture_end_to_end(tmp_path: Path) -> None:
     # guard is neutralised so the test does not depend on the caller's git
     # state; the production runner still enforces it.
     runner: dict[str, Any] = runpy.run_path(str(RUNNER_PATH))
-    runner["_git_value"] = lambda *args: "test"
+    # ``runpy.run_path`` returns a copy of the module globals, so patch the
+    # namespace the function actually resolves through.
+    runner["main"].__globals__["_git_value"] = lambda *args: ""
 
     exit_code = runner["main"](["--output-dir", str(tmp_path)])
     assert exit_code == 0

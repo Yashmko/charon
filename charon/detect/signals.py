@@ -20,6 +20,7 @@ from charon.detect.input import DetectionInput
 
 __all__ = [
     "AUTH_HEADER_NAMES",
+    "MAX_BODY_BYTES_FOR_FIELD_ANALYSIS",
     "SENSITIVE_LEAF_NAMES",
     "VOLATILE_LEAF_NAMES",
     "count_data_fields",
@@ -140,14 +141,24 @@ def iter_leaf_fields(
         yield prefix, _leaf_key(prefix), _render_scalar(payload)
 
 
+#: Bodies larger than this are not traversed for field analysis. This mirrors
+#: the comparison engine's structured-diff limit so a pathological capture
+#: cannot make detection unbounded.
+MAX_BODY_BYTES_FOR_FIELD_ANALYSIS = 1_048_576
+
+
 def _baseline_json(item: DetectionInput) -> Any | None:
-    """Parse the baseline response body as JSON, or return ``None``."""
+    """Parse the baseline response body as JSON, or return ``None``.
+
+    Returns ``None`` for missing, oversized, non-JSON, or pathologically
+    nested bodies; callers treat that as "no analyzable fields".
+    """
     body = item.baseline_exchange.response.body
-    if body is None:
+    if body is None or len(body) > MAX_BODY_BYTES_FOR_FIELD_ANALYSIS:
         return None
     try:
         return json.loads(body.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         return None
 
 
