@@ -1,0 +1,69 @@
+{
+  "api1_finding_count_for_case": 1,
+  "capture_file": "capture.json",
+  "case_count": 1,
+  "case_result": {
+    "additional_owasp_classes": [],
+    "caller": "alice",
+    "case_id": "alice-reads-bobs-order",
+    "charon_result": "detected",
+    "expected_owasp_class": "API1",
+    "expected_result": "vulnerable",
+    "matched_api1_findings": [
+      {
+        "finding_id": "sha256:ec9e0fd506a19ce3c9c88cbf197a7c21815a9f40ac15b9c261961f6ab5f118ea",
+        "owasp_class": "API1",
+        "rule_id": "authz.bola.cross-account-object-exposure",
+        "severity": "high"
+      }
+    ],
+    "matched_findings": [
+      {
+        "finding_id": "sha256:ec9e0fd506a19ce3c9c88cbf197a7c21815a9f40ac15b9c261961f6ab5f118ea",
+        "owasp_class": "API1",
+        "rule_id": "authz.bola.cross-account-object-exposure",
+        "severity": "high"
+      }
+    ],
+    "method": "GET",
+    "object_owner": "bob",
+    "path": "/api/orders/2"
+  },
+  "charon_command": [
+    "python -m charon analyze capture.json",
+    "--scope <loopback-origin>",
+    "--credentials <temporary-credentials.json>",
+    "--format json",
+    "--mode deterministic",
+    "--output charon-report.json",
+    "--verbose"
+  ],
+  "charon_commit_hash": "a81383e0d50a34f386ebcb337492fe4bb77db5c9",
+  "charon_version": "charon 0.1.0",
+  "docker_used": false,
+  "finding_count": 1,
+  "findings_by_owasp_class": {
+    "API1": 1
+  },
+  "metrics_note": "Precision/recall are not calculated: this cross-check contains one labelled vulnerable case and no labelled negative controls.",
+  "mode": "deterministic",
+  "observations": {
+    "alice_cross_account_status_code": 200,
+    "alice_response_object_owner_id": 2,
+    "bob_owner_control_object_owner_id": 2,
+    "bob_owner_control_status_code": 200,
+    "health_status_code": 200,
+    "unauthenticated_status_code": 401
+  },
+  "python_version": "3.11.2",
+  "raw_report_file": "charon-report.json",
+  "report_sha256": "3f2ef1735ce63230fddb5626a01c9d637941f2d736a161af68e1b0b5c86e5ed4",
+  "schema_version": 1,
+  "stderr_log_file": "charon-stderr.log",
+  "stdout_log_file": "charon-stdout.log",
+  "target_base_url": "http://127.0.0.1:5001",
+  "target_name": "OWASP API Top 10 Security Lab (ShopAPI)",
+  "target_repository": "https://github.com/rangarajusaivivek/OWASP-API-Top10-Lab",
+  "target_revision": "4ebf2b57abdab076d1bbc092132819925573cde1",
+  "target_runtime": "Python/Flask; launched directly with Python and no Docker"
+}

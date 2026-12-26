@@ -1,0 +1,17 @@
+{
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/admin/purge403",
+      "access": "role-restricted",
+      "allowed_roles": ["admin"],
+      "description": "The fixture route is admin-only and answers 403 to an authenticated non-admin. The admin replay succeeding is the intended role boundary; status codes alone cannot distinguish it from a real privilege gap."
+    },
+    {
+      "method": "GET",
+      "path": "/public/status",
+      "access": "public",
+      "description": "Intentionally public, non-sensitive status route."
+    }
+  ]
+}

@@ -412,6 +412,8 @@ def main() -> int:
             "charon",
             "analyze",
             str(capture_path),
+            "--scope",
+            base_url,
             "--credentials",
             str(credentials_path),
             "--format",
@@ -500,6 +502,7 @@ def main() -> int:
         "report_sha256": hashlib.sha256(report_bytes).hexdigest(),
         "charon_command": [
             "python -m charon analyze capture.json",
+            "--scope <loopback-origin>",
             "--credentials <temporary-credentials.json>",
             "--format json",
             "--mode deterministic",
