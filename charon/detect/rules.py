@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 from charon.detect.input import DetectionInput
+from charon.detect.signals import has_auth_header
 from charon.model import AccessDecision, OwaspClass, Provenanced, Severity
 
 __all__ = [
@@ -80,6 +81,22 @@ class RuleConfig:
     #: response was *redacted/changed* and therefore is NOT a clean object
     #: exposure. Their presence suppresses the BOLA rule.
     bola_body_diff_prefixes: tuple[str, ...] = ("body",)
+    #: Require the baseline request to carry an authentication header before
+    #: BOLA can fire. BOLA compares access between *accounts*; an
+    #: unauthenticated baseline provides no account context, so a matching
+    #: cross-identity body on such an endpoint is a missing-authentication
+    #: signal (or an intentionally public route), not an object-owner
+    #: exposure.
+    bola_require_authenticated_baseline: bool = True
+    #: Minimum ownership-inference confidence used to suppress BOLA when the
+    #: inferred owner is neither the baseline account nor the replay identity
+    #: (for example a public collection with no single owner).
+    bola_owner_confidence_threshold: float = 0.8
+    #: Baseline status codes that constitute a function-level *authorization*
+    #: denial for BFLA. Restricted to ``403 Forbidden`` by default: ``401`` is
+    #: an authentication boundary (who are you), and ``404`` is ambiguous
+    #: (not found), so neither is a defensible privilege-transition signal.
+    bfla_denied_statuses: frozenset[int] = frozenset({403})
 
 
 @runtime_checkable
@@ -151,11 +168,18 @@ class BolaRule:
     * the replay ran under a *different* identity than the baseline account;
     * both the baseline and replay access decisions are ``GRANTED``;
     * the cross-account response body is materially equivalent to the
-      baseline (no remaining body field-diffs after volatile stripping).
+      baseline (no remaining body field-diffs after volatile stripping);
+    * the baseline request carried an authentication header (configured by
+      :attr:`RuleConfig.bola_require_authenticated_baseline`);
+    * ownership, when confidently known, does not belong to a third party
+      (i.e. the object belongs to the baseline account or the replay
+      identity).
 
     The body-equivalence requirement is the key false-positive guard: if the
     other account received a redacted/different body, access was effectively
-    constrained and no defensible exposure finding exists.
+    constrained and no defensible exposure finding exists. The authentication
+    requirement keeps intentionally public or unauthenticated routes from
+    being reported as object-owner exposures.
     """
 
     config: RuleConfig = field(default_factory=RuleConfig)
@@ -175,6 +199,22 @@ class BolaRule:
             return None
         if _has_meaningful_body_diff(item, self.config.bola_body_diff_prefixes):
             return None
+        if (
+            self.config.bola_require_authenticated_baseline
+            and not has_auth_header(item)
+        ):
+            return None
+        owner_info = item.ownership.owner_with_confidence(
+            item.baseline_exchange.url
+        )
+        if owner_info is not None:
+            owner, confidence = owner_info
+            if (
+                confidence >= self.config.bola_owner_confidence_threshold
+                and owner != item.baseline_exchange.account_label
+                and owner != item.replay_request.identity.label
+            ):
+                return None
         return RuleMatch(
             rule_id=self.rule_id,
             owasp_class=OwaspClass.API1_BOLA,
@@ -190,12 +230,21 @@ class BflaRule:
     Fires only when **all** hold:
 
     * the replay ran under a *different* identity than the baseline account;
-    * the baseline access decision is ``DENIED``;
+    * the baseline access decision is ``DENIED`` with a status code in
+      :attr:`RuleConfig.bfla_denied_statuses` (``403 Forbidden`` by default);
     * the replay access decision is ``GRANTED``.
 
-    A ``DENIED -> GRANTED`` transition under a different identity is a clear,
-    observable privilege exposure: a function denied to one context succeeded
-    for another.
+    A ``403 -> GRANTED`` transition under a different identity is a clear,
+    observable privilege exposure: a function an authenticated identity was
+    *forbidden* from invoking succeeded for another. Restricting the baseline
+    to ``403`` avoids reporting authentication boundaries (``401``) and
+    ambiguous ``404`` responses as privilege escalation.
+
+    Legitimate role-restricted transitions (for example an admin invoking an
+    admin-only function that a non-admin is forbidden from calling) are
+    expected behavior. They are not distinguishable from a real gap by status
+    codes alone; declare such routes with ``--endpoint-policy`` so they are
+    reported as ``policy-declared`` instead of findings.
     """
 
     config: RuleConfig = field(default_factory=RuleConfig)
@@ -210,6 +259,11 @@ class BflaRule:
         if not item.is_cross_identity:
             return None
         if item.comparison.baseline.access_decision is not AccessDecision.DENIED:
+            return None
+        if (
+            item.baseline_exchange.status_code
+            not in self.config.bfla_denied_statuses
+        ):
             return None
         if item.comparison.other.access_decision is not AccessDecision.GRANTED:
             return None

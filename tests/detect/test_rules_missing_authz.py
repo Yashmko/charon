@@ -27,7 +27,7 @@ def _make_no_auth_input() -> DetectionInput:
             request=RawMessage(headers=(("Content-Type", "application/json"),)),
             response=RawMessage(
                 headers=(("Content-Type", "application/json"),),
-                body=b'{"id": 8821, "owner": "userA"}',
+                body=b'{"id": 8821, "owner": "userA", "password": "hash-a"}',
             ),
         )
     )
@@ -44,7 +44,7 @@ def _make_no_auth_input() -> DetectionInput:
         status_code=200,
         response=HttpMessage(
             headers=(("Content-Type", "application/json"),),
-            body=b'{"id": 8821, "owner": "userA"}',
+            body=b'{"id": 8821, "owner": "userA", "password": "hash-a"}',
         ),
     )
     comparison = ComparisonEngine().compare(baseline, result)
@@ -188,5 +188,16 @@ def test_missing_authz_fires_on_proxy_auth_header() -> None:
         baseline_exchange=baseline,
         replay_request=request,
         replay_result=result,
+    )
+    assert MissingAuthzRule().evaluate(item) is None
+
+
+def test_missing_authz_does_not_fire_on_public_non_sensitive_body() -> None:
+    # An unauthenticated route is only a missing-authorization signal when
+    # the response actually exposes a sensitive property.
+    item = make_input(
+        baseline_include_auth=False,
+        baseline_body=b'{"id": 8821, "owner": "userA", "email": "a@x.test"}',
+        replay_body=b'{"id": 8821, "owner": "userA", "email": "a@x.test"}',
     )
     assert MissingAuthzRule().evaluate(item) is None

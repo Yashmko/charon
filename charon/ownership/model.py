@@ -68,11 +68,26 @@ class OwnershipMap:
         When multiple inferences exist for the same URL, the one with the
         highest confidence wins.
         """
+        best = self._best_inference(url)
+        return best.owning_account if best is not None else None
+
+    def owner_with_confidence(self, url: str) -> tuple[str, float] | None:
+        """Return ``(owning_account, confidence)`` for ``url``, if known.
+
+        Exposes the confidence of the winning inference so callers can apply
+        their own threshold instead of treating every inference as equally
+        trustworthy.
+        """
+        best = self._best_inference(url)
+        if best is None:
+            return None
+        return best.owning_account, best.confidence
+
+    def _best_inference(self, url: str) -> OwnershipInference | None:
         candidates = [i for i in self.inferences if i.url == url]
         if not candidates:
             return None
-        best = max(candidates, key=lambda i: i.confidence)
-        return best.owning_account
+        return max(candidates, key=lambda i: i.confidence)
 
     def is_account_owner(self, url: str, account: str) -> bool | None:
         """Return whether ``account`` owns the resource at ``url``.
