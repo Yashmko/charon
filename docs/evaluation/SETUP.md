@@ -188,11 +188,13 @@ OUTPUT_DIR="$(mktemp -d /tmp/charon-eval-local-fixture.XXXXXX)"
 python docs/evaluation/run_local_fixture_eval.py --output-dir "$OUTPUT_DIR"
 ```
 
-The runner starts the fixture on an ephemeral loopback port, captures one
-baseline exchange per labelled case, replays every capture under each replay
-identity through the normal `charon analyze` CLI (with an explicit `--scope`),
-and writes `run-summary.json` and `run-summary-with-policy.json` with exact
-per-class metrics. The case labels are in
+The runner starts the fixture on an ephemeral loopback port, captures each
+labelled baseline plus an owner baseline for the third-party object on the same
+URL (to establish independent owner evidence), and replays each capture under
+two identities through the normal `charon analyze` CLI (with an explicit
+`--scope`). The two summaries have exact case/class metrics; the extra owner
+baseline contributes evidence but does not create an extra labelled case. The
+case labels are in
 [`local_fixture_ground_truth.json`](local_fixture_ground_truth.json); the route
 implementations are in [`local_fixture_api.py`](local_fixture_api.py). The
 optional policy variant demonstrates that a legitimate `403` role boundary is

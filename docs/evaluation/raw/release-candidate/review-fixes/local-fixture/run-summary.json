@@ -1,0 +1,329 @@
+{
+  "case_count": 12,
+  "case_results": [
+    {
+      "case_id": "authn-required",
+      "expected_classes": [],
+      "expected_result": "not_vulnerable",
+      "method": "GET",
+      "observed_classes": [],
+      "path": "/objects/102/private",
+      "policy_status": null
+    },
+    {
+      "case_id": "bfla-privilege-gap",
+      "expected_classes": [
+        "API5"
+      ],
+      "expected_result": "vulnerable",
+      "method": "POST",
+      "observed_classes": [
+        "API5"
+      ],
+      "path": "/admin/export",
+      "policy_status": null
+    },
+    {
+      "case_id": "bfla-role-boundary-401",
+      "expected_classes": [],
+      "expected_result": "not_vulnerable",
+      "method": "POST",
+      "observed_classes": [],
+      "path": "/admin/purge",
+      "policy_status": null
+    },
+    {
+      "case_id": "bfla-role-boundary-403",
+      "expected_classes": [],
+      "expected_result": "not_vulnerable",
+      "method": "POST",
+      "observed_classes": [
+        "API5"
+      ],
+      "path": "/admin/purge403",
+      "policy_status": null
+    },
+    {
+      "case_id": "bola-foreign-object",
+      "expected_classes": [
+        "API1"
+      ],
+      "expected_result": "vulnerable",
+      "method": "GET",
+      "observed_classes": [
+        "API1"
+      ],
+      "path": "/objects/102",
+      "policy_status": null
+    },
+    {
+      "case_id": "bola-object-read",
+      "expected_classes": [
+        "API1"
+      ],
+      "expected_result": "vulnerable",
+      "method": "GET",
+      "observed_classes": [
+        "API1"
+      ],
+      "path": "/objects/101",
+      "policy_status": null
+    },
+    {
+      "case_id": "bola-owner-only",
+      "expected_classes": [],
+      "expected_result": "not_vulnerable",
+      "method": "GET",
+      "observed_classes": [],
+      "path": "/objects/101/private",
+      "policy_status": null
+    },
+    {
+      "case_id": "bola-third-party-object",
+      "expected_classes": [
+        "API1"
+      ],
+      "expected_result": "vulnerable",
+      "method": "GET",
+      "observed_classes": [
+        "API1"
+      ],
+      "path": "/objects/103",
+      "policy_status": null
+    },
+    {
+      "case_id": "bola-third-party-owner-only",
+      "expected_classes": [],
+      "expected_result": "not_vulnerable",
+      "method": "GET",
+      "observed_classes": [],
+      "path": "/objects/103/private",
+      "policy_status": null
+    },
+    {
+      "case_id": "bopla-nested-exposure",
+      "expected_classes": [
+        "API3",
+        "internal:missing-authorization"
+      ],
+      "expected_result": "vulnerable",
+      "method": "GET",
+      "observed_classes": [
+        "API3",
+        "internal:missing-authorization"
+      ],
+      "path": "/directory",
+      "policy_status": null
+    },
+    {
+      "case_id": "bopla-redacted",
+      "expected_classes": [],
+      "expected_result": "not_vulnerable",
+      "method": "GET",
+      "observed_classes": [],
+      "path": "/directory/redacted",
+      "policy_status": null
+    },
+    {
+      "case_id": "public-status",
+      "expected_classes": [],
+      "expected_result": "not_vulnerable",
+      "method": "GET",
+      "observed_classes": [],
+      "path": "/public/status",
+      "policy_status": null
+    }
+  ],
+  "charon_commit_hash": "bc07c47371f58ba2c6b35a828753a5d4064b0558",
+  "charon_version": "bc07c47",
+  "finding_count": 15,
+  "metrics": [
+    {
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "false_negatives": 0,
+      "false_positives": 0,
+      "name": "BOLA",
+      "negative_cases": 9,
+      "positive_cases": 3,
+      "precision_exact": "1",
+      "recall_exact": "1",
+      "rule_id": "authz.bola.cross-account-object-exposure",
+      "test_cases": 12,
+      "true_negatives": 9,
+      "true_positives": 3
+    },
+    {
+      "classification": "API3",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "false_negatives": 0,
+      "false_positives": 0,
+      "name": "BOPLA",
+      "negative_cases": 11,
+      "positive_cases": 1,
+      "precision_exact": "1",
+      "recall_exact": "1",
+      "rule_id": "authz.bopla.excessive-data-exposure",
+      "test_cases": 12,
+      "true_negatives": 11,
+      "true_positives": 1
+    },
+    {
+      "classification": "API5",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "false_negatives": 0,
+      "false_positives": 1,
+      "name": "BFLA",
+      "negative_cases": 11,
+      "positive_cases": 1,
+      "precision_exact": "1/2",
+      "recall_exact": "1",
+      "rule_id": "authz.bfla.privilege-transition",
+      "test_cases": 12,
+      "true_negatives": 10,
+      "true_positives": 1
+    },
+    {
+      "classification": "internal:missing-authorization",
+      "classification_scope": "internal",
+      "false_negatives": 0,
+      "false_positives": 0,
+      "name": "Missing-authorization signal (internal Charon heuristic; not an OWASP category)",
+      "negative_cases": 11,
+      "positive_cases": 1,
+      "precision_exact": "1",
+      "recall_exact": "1",
+      "rule_id": "authz.missing-authz.no-authorization-header",
+      "test_cases": 12,
+      "true_negatives": 11,
+      "true_positives": 1
+    }
+  ],
+  "mode": "deterministic",
+  "observed_findings": [
+    {
+      "case_id": "bfla-privilege-gap",
+      "classification": "API5",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:8637ed6d913807d4856059cc9d04f8de2640f452ca53d6c2091812601860bc76",
+      "replay_identity": "bob",
+      "rule_id": "authz.bfla.privilege-transition"
+    },
+    {
+      "case_id": "bfla-privilege-gap",
+      "classification": "API5",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:9da0cefd161d8ce01775d7c35668ce1906315c32f30b1054264b0c7f8bfbb61f",
+      "replay_identity": "dave",
+      "rule_id": "authz.bfla.privilege-transition"
+    },
+    {
+      "case_id": "bfla-role-boundary-403",
+      "classification": "API5",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:ff1eaf8e2981e08f01e84a2ab01d474d35265381762449a3bf7295617933662f",
+      "replay_identity": "dave",
+      "rule_id": "authz.bfla.privilege-transition"
+    },
+    {
+      "case_id": "bola-foreign-object",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:9eeb21b291e2febb62ecafe5869e558d6ef86f10e8fe63c1de6c9e38815f6606",
+      "replay_identity": "dave",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bola-foreign-object",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:abe65e71bf87aee90cd39c4f7960367b2a1009578c20dca73132b220dd9f20b7",
+      "replay_identity": "bob",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bola-object-read",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:4e466db2b98f02138c69d74c35b78b729d072f516fcf7527c0355a13c231bba6",
+      "replay_identity": "dave",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bola-object-read",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:7e490b2951084dd4010bfd40fcd664cdb334aeff288d539fe0dc6aeb2d6d2382",
+      "replay_identity": "bob",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bola-third-party-object",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:0bef1909a19e1039baecd4565c02bff8a5809a3665e8b6b3f626fb4d50d9740c",
+      "replay_identity": "bob",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bola-third-party-object",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:44b062f94129e672a703f6eb28828b3e5e1c283ee81b8e715fe8d977d76aac3a",
+      "replay_identity": "dave",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bola-third-party-object",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:7f63d6f8b9d3a5c9c1dc4778a586960502ac115476da2425fe5de3307b09ba37",
+      "replay_identity": "dave",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bola-third-party-object",
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:8234cfe9af3b41cc84b12a8b1e927eefe0bfe63e7f87788dc5417d5020a094d5",
+      "replay_identity": "bob",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "case_id": "bopla-nested-exposure",
+      "classification": "API3",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:752061a171673e35226758ccd1a513a044e67f973086f8727402b9532a4e4609",
+      "replay_identity": "bob",
+      "rule_id": "authz.bopla.excessive-data-exposure"
+    },
+    {
+      "case_id": "bopla-nested-exposure",
+      "classification": "API3",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "finding_id": "sha256:7bbf5023094648971c170ea0f2a1ebd2fdd9684359fb6fb284b6ff781a86ca0b",
+      "replay_identity": "dave",
+      "rule_id": "authz.bopla.excessive-data-exposure"
+    },
+    {
+      "case_id": "bopla-nested-exposure",
+      "classification": "internal:missing-authorization",
+      "classification_scope": "internal",
+      "finding_id": "sha256:7cb26ff7ccdec12f157f944f83e44faa9b2b233a5b35b6ad394391661441f1d7",
+      "replay_identity": "dave",
+      "rule_id": "authz.missing-authz.no-authorization-header"
+    },
+    {
+      "case_id": "bopla-nested-exposure",
+      "classification": "internal:missing-authorization",
+      "classification_scope": "internal",
+      "finding_id": "sha256:971e1fe6dc7807668c5805e53462869c680b414d37152765b411a7392076104c",
+      "replay_identity": "bob",
+      "rule_id": "authz.missing-authz.no-authorization-header"
+    }
+  ],
+  "policy_file": null,
+  "python_version": "3.11.2",
+  "schema_version": 1,
+  "target_base_url": "http://127.0.0.1:37151"
+}

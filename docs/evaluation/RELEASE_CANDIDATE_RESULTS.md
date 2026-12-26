@@ -1,189 +1,214 @@
 # Release-candidate detection results
 
-This page records the detection measurements taken on the release-candidate
-branch after the BOLA/BFLA/BOPLA rule corrections. The historical Part 1 and
-Part 2 reports are unchanged; this page is new evidence, not a rewrite of the
-historical record. See [`RESULTS.md`](RESULTS.md),
-[`POLICY_RESULTS.md`](POLICY_RESULTS.md), and
-[`LIMITATIONS.md`](LIMITATIONS.md) for the original runs.
+This is the **current independent-review follow-up**, measured on the
+implementation commit `bc07c47371f58ba2c6b35a828753a5d4064b0558` on
+2026-12-26. A subsequent documentation/evidence-only commit may change the PR
+head SHA without changing the evaluated implementation; the five raw summaries
+record the exact code commit used for each run. Final-head CI is checked on
+PR #4 separately. No release tag or publication has been made.
 
-## What changed in the rules
+Earlier release-candidate raw runs remain intact under
+[`raw/release-candidate/`](raw/release-candidate/) (the four directories outside
+`review-fixes/`, recorded at `a81383e0d50a34f386ebcb337492fe4bb77db5c9`).
+The original Part 1 and Part 2 reports remain unchanged; see
+[`RESULTS.md`](RESULTS.md), [`POLICY_RESULTS.md`](POLICY_RESULTS.md), and
+[`LIMITATIONS.md`](LIMITATIONS.md). This follow-up does not overwrite or
+retroactively relabel those runs.
 
-| Rule | Correction |
+## Three review corrections
+
+| Finding | Correction and control |
 | --- | --- |
-| BOLA (`authz.bola.cross-account-object-exposure`) | Requires the baseline request to carry an authentication header, and suppresses the finding when a confident ownership inference names a third-party owner. Unauthenticated and intentionally public routes are no longer reported as object-owner exposures. |
-| BFLA (`authz.bfla.privilege-transition`) | Restricts the baseline denial to `403 Forbidden`. A `401` baseline is an authentication boundary and an `404` is ambiguous, so neither is a function-level privilege transition. |
-| BOPLA (`authz.bopla.excessive-data-exposure`) | Traverses nested objects and arrays when counting fields and requires at least one sensitive property name (credential, financial, or identity secret). It is suppressed when BOLA already explains the same cross-identity access, so object-level exposure is not double-reported. |
-| Missing authorization (`authz.missing-authz.no-authorization-header`) | Requires a sensitive property in the unauthenticated response, so intentionally public non-sensitive routes are not flagged. |
+| Baseline authentication | Recognize nonempty `Authorization`, `Proxy-Authorization`, `X-API-Key`, and `X-Auth-Token`; recognize a *visible* known session-cookie name or an explicitly declared Cookie auth method. A configured `api_key_header` counts; custom `extra_headers` count only when explicitly listed in `auth_header_names` on the credential (or `RuleConfig` for library callers). A redacted Cookie of undeclared purpose is **unknown**, not authenticated or unauthenticated; tracking cookies and arbitrary headers are not auth evidence. The missing-authz rule does not assert unauthenticated access on an unknown Cookie. Synthetic unit/CLI/pipeline controls cover positive, negative, case, and redaction paths. |
+| Third-party ownership | BOLA no longer discards a finding merely because an inferred owner is neither the baseline nor replay identity. Findings retain the two observed granted responses, the captured/replay trace, and derived `inferred_owner`, `owner_inference_confidence`, and `ownership_relationship` context. The fixture adds a positive where Alice and Bob read Carol's object and a negative where non-owners receive 403; an owner baseline on the *same URL* gives the positive a direct 0.85 ownership inference. Legitimately public resources still require explicit endpoint policy when status/body alone cannot establish intent. |
+| Nested JSON | Leaf traversal is iterative with a maximum depth of **128**, **100,000** visited nodes, and the existing **1 MiB** body-analysis limit. Over-limit subtrees are omitted, not misreported as leaves. Comparison falls back to a digest and ownership remains unknown if their separate recursive JSON flatteners hit Python's stack limit. Tests cover the exact depth/node boundaries, successfully parsed deep JSON, and the pipeline. Deep sensitive properties may be missed; this is a bounded-analysis limitation, not a claim of complete coverage. |
 
-All rules remain deterministic and evidence-backed. Severity, enablement, and
-the BFLA denied-status set are configurable through `RuleConfig`.
+These changes are confined to the three review findings and their regression
+controls. The rule set remains deterministic; this is not an LLM judgement of
+object ownership, authentication validity, or role policy.
 
-## Run identity
+## Run identity and reproducibility
 
 | Item | Value |
 | --- | --- |
-| Evaluation date | 2026-12-26 |
-| Charon version | `0.1.0` |
-| Charon commit at run | `a81383e0d50a34f386ebcb337492fe4bb77db5c9` |
-| Python | `3.11.2` on Linux |
-| Mode | deterministic (`--mode deterministic`); no LLM |
-| CLI safety | every run passes `--scope <loopback-origin>` and `--allow-writes` where a state-changing probe is captured |
+| Charon version / evaluated code | `0.1.0` / `bc07c47371f58ba2c6b35a828753a5d4064b0558` |
+| Date / Python / mode | 2026-12-26 / 3.11.2 on Linux / deterministic |
+| VAmPI | `erev0s/VAmPI` at `f16052dce83f05847133ec98f01c5193a41de7d8`, `vulnerable=1`, loopback `127.0.0.1:5000`; README/OpenAPI source labels |
+| Local fixture | [`local_fixture_api.py`](local_fixture_api.py), stdlib loopback server; 12 source-labelled cases (independent of detection), 13 captured baselines and two replay identities; includes positives and negatives |
+| ShopAPI | `rangarajusaivivek/OWASP-API-Top10-Lab` at `4ebf2b57abdab076d1bbc092132819925573cde1`, loopback `127.0.0.1:5001`; one source-labelled API1 positive |
+| Safety | Explicit `--scope` on every run, `--allow-writes` for state-changing captures, synthetic credentials and disposable targets. Runners check pinned revisions, target identity, and output emptiness; no off-origin redirects. |
 
-Three targets were used:
+Metric unit for VAmPI and the fixture: one (labelled case, class) pair, with
+multiple replay findings of the same class on a case counted once. A class not
+in a case's `expected_classes` is a negative control for that class. VAmPI
+counts only its five conclusive metric cases; three tested cases remain
+inconclusive. The fixture has 12 conclusive cases. The shop cross-check has no
+negative case, so it does not support a precision estimate. Raw reports use
+report schema version `2`; summaries use their runner-specific summary schema.
 
-1. **VAmPI** (`erev0s/VAmPI`, pinned `f16052dce83f05847133ec98f01c5193a41de7d8`,
-   `vulnerable=1`), loopback only. Labels come from the target's own README and
-   OpenAPI. Eight baseline exchanges, two replay identities, five
-   metric-eligible cases and three inconclusive cases.
-2. **Local authorization fixture** (`docs/evaluation/local_fixture_api.py`),
-   a dependency-free stdlib server with ten labelled cases covering positive
-   and negative controls for every built-in rule, including nested property
-   exposure, legitimate role-based access, public routes, and authentication
-   boundaries. The labels are authored with the fixture and are independent of
-   Charon's detection logic.
-3. **ShopAPI** (`rangarajusaivivek/OWASP-API-Top10-Lab`, pinned
-   `4ebf2b57abdab076d1bbc092132819925573cde1`), loopback only, one
-   source-labelled API1 case.
+Commands (run from the repository root with the dev environment):
 
-## VAmPI: no policy
+```bash
+python docs/evaluation/run_local_fixture_eval.py --output-dir NEW_EMPTY_DIR
+python docs/evaluation/run_eval.py --vampi-dir /tmp/charon-eval-vampi --output-dir NEW_EMPTY_DIR
+python docs/evaluation/run_eval.py --vampi-dir /tmp/charon-eval-vampi \
+  --endpoint-policy docs/evaluation/vampi-endpoint-policy.json --output-dir NEW_EMPTY_DIR
+python docs/evaluation/run_second_api_eval.py --target-dir /tmp/charon-eval-shopapi \
+  --output-dir NEW_EMPTY_DIR
+```
 
-Raw report: [`raw/release-candidate/vampi-no-policy/charon-report.json`](raw/release-candidate/vampi-no-policy/charon-report.json).
-Summary: [`raw/release-candidate/vampi-no-policy/run-summary.json`](raw/release-candidate/vampi-no-policy/run-summary.json).
+The VAmPI runner resets **only its disposable local test database** for each
+run. The scripts' nonempty-directory and modified-implementation checks keep
+these evidence sets distinct from historical runs. The provenance SHA and
+case-level observations are in the linked summaries.
 
-The run emitted **8 findings** (down from 27). The three previously noisy
-inconclusive cases (home, user list, profile lookup) now emit nothing, and the
-admin-only delete no longer emits a BFLA finding.
+## VAmPI (no policy and policy variant)
+
+- No policy: [report](raw/release-candidate/review-fixes/vampi-no-policy/charon-report.json),
+  [summary](raw/release-candidate/review-fixes/vampi-no-policy/run-summary.json).
+- With policy: [report](raw/release-candidate/review-fixes/vampi-with-policy/charon-report.json),
+  [summary](raw/release-candidate/review-fixes/vampi-with-policy/run-summary.json).
+
+Both runs emitted **8 findings**. `book-cross-account` and
+`password-change-cross-user` each produced API1 findings, and
+`debug-sensitive-data` produced API3 plus Charon's internal
+missing-authorization signal. The home, public user list, and profile lookup
+cases remained unreported; `admin-only-delete` produced no BFLA finding.
+The endpoint-policy run marked `users-list-public` and `admin-only-delete`
+`policy-declared`; class counts were unchanged.
 
 | Class | TP | FP | FN | TN | Precision | Recall |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| OWASP API1 BOLA | 2 | 0 | 0 | 3 | 1 | 1 |
-| OWASP API3 BOPLA | 1 | 0 | 0 | 4 | 1 | 1 |
-| OWASP API5 BFLA | 0 | 0 | 0 | 5 | N/A | N/A |
+| API1 BOLA | 2 | 0 | 0 | 3 | 1 | 1 |
+| API3 BOPLA | 1 | 0 | 0 | 4 | 1 | 1 |
+| API5 BFLA | 0 | 0 | 0 | 5 | N/A | N/A |
 | Internal missing-authorization | 0 | 1 | 0 | 4 | 0 | N/A |
 
-Compared with the historical run:
+The internal FP is an **accounting/classification overlap**, not evidence the
+route is secure: the debug endpoint really returns password fields without
+authentication, but its source label is API3 only. The internal heuristic is
+not an OWASP category. The historical run's API3 false negative and its API1,
+API3, and API5 false positives remain resolved on this evaluated corpus.
 
-| Class | Historical TP/FP/FN/TN | Release-candidate TP/FP/FN/TN |
-| --- | --- | --- |
-| API1 | `2/1/0/2` | `2/0/0/3` |
-| API3 | `0/1/1/3` | `1/0/0/4` |
-| API5 | `0/1/0/4` | `0/0/0/5` |
-| Internal | `0/1/0/4` | `0/1/0/4` |
+## Labelled local fixture: positive and negative controls
 
-The API3 false negative (the nested `{"users": [...]}` debug response) is fixed:
-`debug-sensitive-data` now emits API3. The API3 false positive on the book case
-is fixed because BOLA is the primary finding for that object-level exposure.
-The API1 false positive on the debug endpoint is fixed by the authentication
-requirement. The API5 false positive on the documented admin-only delete is
-fixed by the `403`-only baseline.
+- No policy: [report](raw/release-candidate/review-fixes/local-fixture/charon-report.json),
+  [summary](raw/release-candidate/review-fixes/local-fixture/run-summary.json)
+  (**15** findings).
+- With [endpoint policy](local_fixture_policy.json):
+  [report](raw/release-candidate/review-fixes/local-fixture/charon-report-with-policy.json),
+  [summary](raw/release-candidate/review-fixes/local-fixture/run-summary-with-policy.json)
+  (**14** findings).
+- Labels and rationales: [ground truth](local_fixture_ground_truth.json).
 
-The one remaining measured error is the internal missing-authorization signal
-on `debug-sensitive-data`. That endpoint genuinely requires no authentication
-and returns password fields, so the signal is real; the source labels the case
-API3 only, so under the single-label class accounting it is a false positive
-for the internal class. The internal heuristic is not an OWASP category.
-
-## VAmPI: with endpoint policy
-
-Raw report: [`raw/release-candidate/vampi-with-policy/charon-report.json`](raw/release-candidate/vampi-with-policy/charon-report.json).
-Summary: [`raw/release-candidate/vampi-with-policy/run-summary.json`](raw/release-candidate/vampi-with-policy/run-summary.json).
-
-`docs/evaluation/vampi-endpoint-policy.json` declares `GET /users/v1` public and
-`DELETE /users/v1/{username}` role-restricted. The run reports both as
-`policy-declared`; class-level metrics are unchanged from the no-policy run.
-This confirms policy suppression still works after the rule changes.
-
-## Local fixture: positive and negative controls
-
-Raw reports and summaries:
-[`raw/release-candidate/local-fixture/`](raw/release-candidate/local-fixture/).
-
-| Case | Expected | No policy | With policy |
+| Case | Label | No policy | With policy |
 | --- | --- | --- | --- |
-| `bola-object-read` | API1 | API1 | API1 |
-| `bola-foreign-object` | API1 | API1 | API1 |
-| `bola-owner-only` | — | — | — |
-| `bopla-nested-exposure` | API3, internal | API3, internal | API3, internal |
-| `bopla-redacted` | — | — | — |
-| `bfla-privilege-gap` | API5 | API5 | API5 |
-| `bfla-role-boundary-401` | — | — | — |
-| `bfla-role-boundary-403` | — | API5 | `policy-declared` |
-| `public-status` | — | — | `policy-declared` |
-| `authn-required` | — | — | — |
+| `bola-object-read` | API1 positive | API1 | API1 |
+| `bola-foreign-object` | API1 positive | API1 | API1 |
+| `bola-third-party-object` | API1 positive | API1 | API1 |
+| `bola-third-party-owner-only` | negative | none | none |
+| `bola-owner-only` | negative | none | none |
+| `bopla-nested-exposure` | API3 + internal positive | API3 + internal | API3 + internal |
+| `bopla-redacted` | negative | none | none |
+| `bfla-privilege-gap` | API5 positive | API5 | API5 |
+| `bfla-role-boundary-401` | negative | none | none |
+| `bfla-role-boundary-403` | negative | API5 (FP) | policy-declared |
+| `public-status` | negative | none | policy-declared |
+| `authn-required` | negative | none | none |
 
-| Class | No policy TP/FP/FN/TN | No policy P / R | With policy TP/FP/FN/TN | With policy P / R |
+In the third-party positive, the extra Carol baseline produces an ownership
+inference at confidence **0.85** on `/objects/103`; Alice's baseline and Bob's
+replay both get HTTP 200 for the *same* Carol-owned object. The raw finding
+includes `inferred_owner=carol` and
+`ownership_relationship=third-party-inferred-owner`, with captured/replay
+trace IDs. On `/objects/103/private`, Carol gets 200 and Bob and Dave each get
+403; no BOLA finding. These are **local synthetic controls**, not proof that
+all real-world public/role-sharing policies are inferable from bytes.
+
+| Class | No policy TP/FP/FN/TN | Precision / recall | With policy TP/FP/FN/TN | Precision / recall |
 | --- | ---: | ---: | ---: | ---: |
-| API1 | `2/0/0/8` | 1 / 1 | `2/0/0/8` | 1 / 1 |
-| API3 | `1/0/0/9` | 1 / 1 | `1/0/0/9` | 1 / 1 |
-| API5 | `1/1/0/8` | 1/2 / 1 | `1/0/0/9` | 1 / 1 |
-| Internal | `1/0/0/9` | 1 / 1 | `1/0/0/9` | 1 / 1 |
+| API1 | `3/0/0/9` | 1 / 1 | `3/0/0/9` | 1 / 1 |
+| API3 | `1/0/0/11` | 1 / 1 | `1/0/0/11` | 1 / 1 |
+| API5 | `1/1/0/10` | 1/2 / 1 | `1/0/0/11` | 1 / 1 |
+| Internal | `1/0/0/11` | 1 / 1 | `1/0/0/11` | 1 / 1 |
 
-The single no-policy error is the expected limitation of status-code-only
-BFLA: `bfla-role-boundary-403` is a legitimate admin-only route that answers
-`403` to an authenticated non-admin, which is indistinguishable from a real
-privilege gap without role information. Declaring the route role-restricted
-suppresses the finding and records it as `policy-declared`. The `401` variant
-of the same boundary needs no policy.
+The no-policy BFLA FP is real: a moderator's 403 versus an admin's 200 is a
+**legitimate** role boundary the rule cannot infer from status codes. An
+explicit role-restricted policy records it separately instead of silently
+erasing the observation. No policy means no automatic role exemption.
 
 ## ShopAPI cross-check
 
-Raw report: [`raw/release-candidate/shopapi/charon-report.json`](raw/release-candidate/shopapi/charon-report.json).
-Summary: [`raw/release-candidate/shopapi/run-summary.json`](raw/release-candidate/shopapi/run-summary.json).
+[Report](raw/release-candidate/review-fixes/shopapi/charon-report.json),
+[summary](raw/release-candidate/review-fixes/shopapi/run-summary.json), and
+[sanitized capture](raw/release-candidate/review-fixes/shopapi/capture.json).
+Alice's GET `/api/orders/2` (Bob owns order 2) returned HTTP 200 and produced
+**one API1** finding; no API3 was emitted. The capture SHA-256 is
+`3be556aad333f51e9d7df0cb25fa62d297235fb65e79ad91a8c4ba88f09ec11e`.
+There is only one labelled positive here and **no negative control**; do not
+infer precision/recall from it.
 
-The single source-labelled API1 case is detected with **1 finding** (API1). The
-historical run emitted an additional API3 finding on the same order response;
-the order body contains no sensitive property, so the corrected BOPLA rule no
-longer emits it. The cross-check still has no labelled negative control, so no
-precision or recall is calculated from it.
+## Resource, integration, and release verification
 
-## Resource consumption
+`measure_resources.py` (sequential CLI runs on this machine, same source):
 
-Measured with `docs/evaluation/measure_resources.py` on the same machine:
+| Workload | Captures | Replay requests | Findings | Wall clock | Absolute child peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixture `--scale 1` | 13 | 26 | 15 | 0.213 s | 28,216 KiB |
+| Fixture `--scale 50` | 650 | 1,300 | 750 | 2.260 s | 44,964 KiB |
 
-| Workload | Replay requests | Findings | Wall clock | Peak child RSS |
-| --- | ---: | ---: | ---: | ---: |
-| Labelled fixture (`--scale 1`) | 20 | 11 | 0.225 s | 27 MB |
-| Scaled fixture (`--scale 50`) | 1000 | 550 | 1.553 s | 40 MB |
+`RUSAGE_CHILDREN` peak values are cumulative across child processes in each
+measurement; the script also reports the delta (28,216 and 16,748 KiB
+respectively for these runs). These are local observations, not a production
+throughput or worst-case memory guarantee. The scaled workload repeats the
+same 13 captures with distinct query strings, not independent new labels.
 
-Runtime and memory scale approximately linearly with the number of
-`(exchange, credential)` pairs and remain modest for a laptop-scale capture.
+- Full suite: **365 passed** on Python 3.11.2.
+- `ruff check .`: clean. Strict `mypy charon tests`: clean on **107 files**.
+- `python -m build` built both wheel and source archive; `python -m twine
+  check --strict dist/*` passed both. Both archives include `LICENSE`, and
+  wheel metadata declares `License-Expression: MIT`.
+- Fresh-venv wheel install with the `replay` extra: import from
+  `site-packages`, `charon version`, `python -m charon version`,
+  `charon analyze --help`, and `pip check` all succeeded outside the checkout.
+- All **five new** persisted JSON reports validated against
+  [`report-v2.schema.json`](../report-v2.schema.json). Old pre-v2 reports
+  are deliberately not subjected to the v2 schema. The historical Part 1
+  report still hashes to
+  `907442d378c5aa4d6928a5a76fc299d0d87661585a62f2e5ac0ad5df4c9d3de0`.
+- The new raw evidence was checked for bearer/JWT and non-redacted password
+  patterns; no matches. Reports and captures are still security-sensitive
+  because URLs, response bodies, and other fields can contain data.
 
-## Integration and packaging checks
+## Residual limitations and owner action
 
-Verified on the release-candidate source:
-
-- `pytest`: **348 passed**.
-- `ruff check .`: clean.
-- `mypy` (strict, 107 files): clean.
-- `python -m build`: source archive and wheel built; `twine check --strict`
-  passes for both.
-- Wheel installed into a fresh virtual environment with the `replay` extra;
-  `import charon`, `charon version`, `python -m charon version`, and
-  `charon analyze --help` all succeed outside the checkout; `pip check`
-  reports no broken requirements.
-- Every persisted JSON report validates against
-  [`docs/report-v2.schema.json`](../report-v2.schema.json).
-- `license = "MIT"` with `license-files = ["LICENSE"]`; the license file is
-  present in both the source archive and the wheel.
-
-## Residual limitations
-
-- The corpus is small. The VAmPI set has five metric-eligible cases and no
-  API5 positive; the local fixture has ten cases. These ratios describe these
-  corpora only and are not production precision or recall estimates.
-- BFLA cannot distinguish a real privilege gap from a legitimate role
-  transition that answers `403`. Operators must declare role-restricted routes
-  with `--endpoint-policy`.
-- BOPLA targets credential, financial, and identity-secret property names. It
-  does not flag general PII (for example an email address) unless another
-  sensitive field is present.
-- The internal missing-authorization heuristic overlaps with BOPLA on
-  unauthenticated sensitive endpoints and is expected to show false positives
-  under single-label class accounting. It is not an OWASP category.
-- The VAmPI targets ran with `vulnerable=1` only; no secure instance was
-  tested. The fixture is deterministic and includes both vulnerable and
-  correctly-enforced routes.
-- No SQL injection, mass assignment, enumeration, ReDoS, JWT forgery, or rate
-  limiting probes were run; the deterministic replay does not mutate request
-  bodies, paths, tokens, or rates.
+- Ratios cover small, intentionally chosen disposable corpora only: VAmPI
+  has five conclusive metric cases and no API5 positive; the fixture has
+  12; ShopAPI has one positive and no negative. They are **not** real-world
+  performance estimates.
+- Auth header presence is not proof of server-side validation. A redacted
+  Cookie with no explicit auth declaration remains UNKNOWN; this avoids
+  pretending arbitrary cookies authenticate, but can omit BOLA or internal
+  missing-authz findings. Visible session names are recognized from a small
+  allowlist; custom methods require operator configuration. The new
+  cookie/API-key/custom-header regressions are synthetic, not live target
+  measurements with those auth methods.
+- A shared or intentionally public object can return identical 200 responses
+  to multiple identities; BOLA cannot infer the intended policy or whether
+  an owner-field inference describes a single protected object. Declare
+  intentionally public routes with `--endpoint-policy` and review the
+  finding's inference/trace before treating it as confirmed vulnerability.
+- BFLA cannot distinguish a real `403 -> 200` privilege gap from an intended
+  role boundary without role policy. BOPLA targets credential, financial,
+  and identity-secret property names, not general PII such as email.
+- Bodies beyond 1 MiB or field traversal bounds may hide deep sensitive
+  fields; comparison/ownership use digest or unknown-owner fallbacks near
+  Python's recursion limit. This is explicitly incomplete analysis, not
+  evidence that those responses are safe.
+- VAmPI was tested with `vulnerable=1` only; a secure VAmPI instance was
+  not tested. No SQL injection, mass assignment, enumeration, ReDoS, JWT
+  forgery, or rate-limiting probes were run. Replays do not mutate paths,
+  tokens, payloads, or rates.
+- **Owner decision before tagging:** the intended license is MIT, but the
+  named copyright holder has not been confirmed. `LICENSE` remains
+  **“Charon contributors”** pending owner confirmation.
