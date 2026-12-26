@@ -142,6 +142,7 @@ class TestMain:
             exit_code = main(
                 [
                     "analyze",
+                    "--scope", "https://api.example.test",
                     capture_path,
                     "--credential", "userB=bearer:tok-b",
                     "--format", "json",
@@ -197,6 +198,7 @@ class TestMain:
             exit_code = main(
                 [
                     "analyze",
+                    "--scope", "https://api.example.test",
                     capture_path,
                     "--credential",
                     "userB=bearer:tok-b",
@@ -239,6 +241,7 @@ class TestMain:
             exit_code = main(
                 [
                     "analyze",
+                    "--scope", "https://api.example.test",
                     capture_path,
                 ]
             )

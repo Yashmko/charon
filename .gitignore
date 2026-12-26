@@ -11,3 +11,8 @@ __pycache__/
 # Generated report files (produced by charon analyze --output)
 *.report.json
 *.report.md
+
+*.egg-info/
+build/
+dist/
+.venv/

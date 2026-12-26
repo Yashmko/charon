@@ -54,11 +54,11 @@ class ReplayCredential:
     """
 
     label: str
-    bearer_token: str | None = None
-    cookies: tuple[tuple[str, str], ...] = ()
-    api_key: str | None = None
+    bearer_token: str | None = field(default=None, repr=False)
+    cookies: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    api_key: str | None = field(default=None, repr=False)
     api_key_header: str = "X-API-Key"
-    extra_headers: tuple[tuple[str, str], ...] = field(default=())
+    extra_headers: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
     @property
     def identity(self) -> ReplayIdentity:

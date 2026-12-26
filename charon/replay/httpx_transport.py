@@ -35,6 +35,7 @@ class HttpxTransport:
     """
 
     def __init__(self, client: httpx.Client | None = None) -> None:
+        self._managed = client is None
         self._client = client
 
     def _get_client(self) -> httpx.Client:
@@ -46,7 +47,7 @@ class HttpxTransport:
                     "httpx is required for HttpxTransport; install the "
                     "'replay' extra or provide a custom Transport."
                 ) from exc
-            self._client = httpx.Client()
+            self._client = httpx.Client(trust_env=False)
         return self._client
 
     def send(self, request: TransportRequest) -> TransportResponse:
@@ -55,6 +56,8 @@ class HttpxTransport:
         import httpx
 
         try:
+            if self._managed:
+                client.cookies.clear()
             response = client.request(
                 method=request.method,
                 url=request.url,

@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Charon report v2",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "mode",
+    "finding_count",
+    "findings",
+    "ownership"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2"
+    },
+    "mode": {
+      "enum": [
+        "deterministic",
+        "enriched"
+      ]
+    },
+    "finding_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "ownership": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ownership"
+      }
+    },
+    "policy_declarations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/policy"
+      }
+    }
+  },
+  "$defs": {
+    "fact": {
+      "type": "object",
+      "required": [
+        "name",
+        "value",
+        "source"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      }
+    },
+    "difference": {
+      "type": "object",
+      "required": [
+        "location",
+        "baseline_value",
+        "other_value"
+      ],
+      "properties": {
+        "location": {
+          "type": "string"
+        },
+        "baseline_value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "other_value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "trace": {
+      "type": "object",
+      "required": [
+        "evidence_ids",
+        "comparison_ids",
+        "replay_request_ids",
+        "replay_result_ids",
+        "captured_exchange_ids"
+      ],
+      "properties": {
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "comparison_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "replay_request_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "replay_result_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "captured_exchange_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "required": [
+        "target_ref",
+        "kind",
+        "content",
+        "disagrees_with_evidence"
+      ],
+      "properties": {
+        "target_ref": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "disagrees_with_evidence": {
+          "type": "boolean"
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "finding_id",
+        "rule_id",
+        "classification",
+        "classification_scope",
+        "title",
+        "severity",
+        "summary",
+        "confidence",
+        "observed_facts",
+        "derived_facts",
+        "field_differences",
+        "trace"
+      ],
+      "properties": {
+        "finding_id": {
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "classification_scope": {
+          "type": "string"
+        },
+        "owasp_class": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "observed_facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fact"
+          }
+        },
+        "derived_facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fact"
+          }
+        },
+        "field_differences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/difference"
+          }
+        },
+        "trace": {
+          "$ref": "#/$defs/trace"
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/annotation"
+          }
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "method",
+        "path",
+        "policy_path",
+        "access",
+        "description",
+        "status",
+        "allowed_roles",
+        "matched_exchange_ids",
+        "suppressed_findings"
+      ],
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "policy_path": {
+          "type": "string"
+        },
+        "access": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "status": {
+          "const": "policy-declared"
+        },
+        "allowed_roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "matched_exchange_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "suppressed_findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "finding_id",
+              "rule_id",
+              "classification",
+              "classification_scope"
+            ],
+            "properties": {
+              "finding_id": {
+                "type": "string"
+              },
+              "rule_id": {
+                "type": "string"
+              },
+              "classification": {
+                "type": "string"
+              },
+              "classification_scope": {
+                "type": "string"
+              },
+              "owasp_class": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ownership": {
+      "type": "object",
+      "required": [
+        "url",
+        "owning_account",
+        "source_field",
+        "confidence"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "owning_account": {
+          "type": "string"
+        },
+        "source_field": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}
