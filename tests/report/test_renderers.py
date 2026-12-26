@@ -198,3 +198,20 @@ def test_policy_declarations_are_stable_in_both_report_modes() -> None:
         assert render_markdown(report) == render_markdown(report)
         assert "policy-declared" in render_json(report)
         assert "policy-declared" in render_markdown(report)
+
+
+def test_schema_contract(chain: Chain) -> None:
+    from pathlib import Path
+
+    from jsonschema import Draft202012Validator
+
+    path = Path(__file__).parents[2] / "docs/report-v2.schema.json"
+    schema = json.loads(path.read_text())
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    for findings in ([], [chain.finding]):
+        report = ReportBuilder(chain.index()).build(findings)
+        data = json.loads(render_json(report))
+        validator.validate(data)
+        assert not validator.is_valid(dict(data, schema_version="3"))
+        assert not validator.is_valid(dict(data, findings=[{}]))

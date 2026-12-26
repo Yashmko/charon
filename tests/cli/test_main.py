@@ -142,6 +142,7 @@ class TestMain:
             exit_code = main(
                 [
                     "analyze",
+                    "--scope", "https://api.example.test",
                     capture_path,
                     "--credential", "userB=bearer:tok-b",
                     "--format", "json",
@@ -197,6 +198,7 @@ class TestMain:
             exit_code = main(
                 [
                     "analyze",
+                    "--scope", "https://api.example.test",
                     capture_path,
                     "--credential",
                     "userB=bearer:tok-b",
@@ -212,6 +214,52 @@ class TestMain:
         report = json.loads(capsys.readouterr().out)
         assert report["findings"] == []
         assert report["policy_declarations"][0]["status"] == "policy-declared"
+
+    def test_custom_auth_header_is_explicit_and_redacted(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        capture = tmp_path / "capture.json"
+        capture.write_text(
+            json.dumps([{
+                "account_label": "userA",
+                "method": "GET",
+                "url": "https://api.example.test/api/invoices/8821",
+                "status_code": 200,
+                "request": {"headers": {"X-Login-Session": "baseline-fake-key"}},
+                "response": {"body": '{"id": 8821, "owner": "userA"}'},
+            }]),
+            encoding="utf-8",
+        )
+        credential = {
+            "label": "userB",
+            "extra_headers": [
+                {"name": "X-Login-Session", "value": "replay-fake-key"}
+            ],
+            "auth_header_names": ["X-Login-Session"],
+        }
+        credentials = tmp_path / "credentials.json"
+        transport = StubTransport(response=TransportResponse(
+            status_code=200, body=b'{"id": 8821, "owner": "userA"}',
+        ))
+        for configured in (False, True):
+            credentials.write_text(
+                json.dumps([credential if configured else {
+                    key: value for key, value in credential.items()
+                    if key != "auth_header_names"
+                }]),
+                encoding="utf-8",
+            )
+            exit_code = main(
+                ["analyze", "--scope", "https://api.example.test",
+                 str(capture), "--credentials", str(credentials)],
+                transport=transport,
+            )
+            assert exit_code == 0
+            rendered = capsys.readouterr().out
+            assert "baseline-fake-key" not in rendered
+            assert "replay-fake-key" not in rendered
+            report = json.loads(rendered)
+            assert report["finding_count"] == (1 if configured else 0)
 
     def test_analyze_missing_input_file(self) -> None:
         """Missing input file should exit with error."""
@@ -239,6 +287,7 @@ class TestMain:
             exit_code = main(
                 [
                     "analyze",
+                    "--scope", "https://api.example.test",
                     capture_path,
                 ]
             )

@@ -39,6 +39,9 @@ class DetectionInput:
         (``comparison.other_ref == replay_result.result_id``).
     :param ownership: Optional ownership map for resource-ownership aware
         rule evaluation. Defaults to an empty map.
+    :param configured_auth_header_names: Non-secret names explicitly designated
+        as auth by the replay credential (including a configured API-key
+        header); never inferred from arbitrary extra headers or cookies.
     """
 
     comparison: Comparison
@@ -46,6 +49,7 @@ class DetectionInput:
     replay_request: ReplayRequest
     replay_result: ReplayResult
     ownership: OwnershipMap = field(default_factory=OwnershipMap)
+    configured_auth_header_names: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         # Cheap, deterministic consistency checks: the bundle must actually

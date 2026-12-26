@@ -175,3 +175,34 @@ Only seeded synthetic users and order data are used. The runner persists a
 sanitized Alice capture and report; it keeps live bearer tokens in a temporary
 file and removes them after analysis. Stop the local Flask process after the
 check.
+## 7. Labelled local fixture (no third-party target needed)
+
+The release-candidate evaluation also uses a disposable, dependency-free local
+fixture so that every built-in rule has both a positive and a negative control.
+The fixture is part of this repository and uses only the Python standard
+library, so no clone or server process is required.
+
+```bash
+cd /path/to/charon
+OUTPUT_DIR="$(mktemp -d /tmp/charon-eval-local-fixture.XXXXXX)"
+python docs/evaluation/run_local_fixture_eval.py --output-dir "$OUTPUT_DIR"
+```
+
+The runner starts the fixture on an ephemeral loopback port, captures each
+labelled baseline plus an owner baseline for the third-party object on the same
+URL (to establish independent owner evidence), and replays each capture under
+two identities through the normal `charon analyze` CLI (with an explicit
+`--scope`). The two summaries have exact case/class metrics; the extra owner
+baseline contributes evidence but does not create an extra labelled case. The
+case labels are in
+[`local_fixture_ground_truth.json`](local_fixture_ground_truth.json); the route
+implementations are in [`local_fixture_api.py`](local_fixture_api.py). The
+optional policy variant demonstrates that a legitimate `403` role boundary is
+suppressed when the route is declared role-restricted.
+
+Resource consumption for the fixture workload is measured with
+[`measure_resources.py`](measure_resources.py).
+
+All three runners now pass an explicit `--scope` and require `--allow-writes`
+for state-changing probes. They refuse non-loopback targets, redirects outside
+the original loopback origin, and nonempty output directories.

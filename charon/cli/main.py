@@ -2,7 +2,7 @@
 
 Usage::
 
-    charon analyze <input> [options]
+    charon analyze <input> --scope ORIGIN [options]
 
     positional arguments:
       input                   Capture file (.har or .json)
@@ -27,11 +27,16 @@ from pathlib import Path
 from typing import Any
 
 from charon.capture import (
+    CaptureConfig,
     CaptureRecorder,
     HarCaptureBackend,
     RawDictCaptureBackend,
 )
+from charon.capture.config import DEFAULT_SENSITIVE_HEADERS
+from charon.capture.errors import CaptureError
+from charon.cli.safety import preflight
 from charon.model import CapturedExchange
+from charon.model.exceptions import ModelError
 from charon.pipeline import Pipeline, PipelineConfig
 from charon.pipeline.engine import PipelineResult
 from charon.policy import EndpointAccess, EndpointPolicy, EndpointPolicyConfig
@@ -77,7 +82,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
             "Path to a JSON file containing an array of credential objects. "
             "Each object has a 'label' and one of: 'bearer_token', 'api_key', "
             "'cookies' (array of {name, value} objects), 'extra_headers' "
-            "(array of {name, value} objects). "
+            "(array of {name, value} objects). Optional 'auth_header_names' "
+            "explicitly marks custom headers or Cookie as authentication. "
             "[Recommended for production use; avoids secret exposure via "
             "shell history or process listings.]"
         ),
@@ -141,6 +147,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print progress information to stderr.",
     )
+
+    analyze.allow_abbrev = False
+    analyze.add_argument("--scope", metavar="ORIGIN", default="",
+                         help="Required exact HTTPS origin or HTTP loopback origin.")
+    analyze.add_argument("--allow-writes", action="store_true",
+                         help="Permit POST, PUT, PATCH and DELETE in this scope.")
 
     # ``charon version`` - print version
     subparsers.add_parser("version", help="Print version and exit.")
@@ -224,6 +236,9 @@ def _load_credentials(args: argparse.Namespace) -> list[ReplayCredential]:
                     extra_headers=tuple(
                         (h["name"], h["value"])
                         for h in entry.get("extra_headers", [])
+                    ),
+                    auth_header_names=frozenset(
+                        entry.get("auth_header_names", [])
                     ),
                 )
             )
@@ -359,15 +374,37 @@ def main(
         parser.print_help()
         return 1
 
-    # -- Load capture inputs --
     try:
-        raw_captures = _load_captures(args.input)
-    except (FileNotFoundError, json.JSONDecodeError) as exc:
-        print(f"Error loading capture file: {exc}", file=sys.stderr)
+        return _analyze(args, transport)
+    except (CaptureError, ModelError, ValueError, KeyError, TypeError,
+            AttributeError, IndexError, OverflowError, RecursionError):
+        print("Invalid capture, policy or credentials.", file=sys.stderr)
+    except OSError:
+        print("Cannot read input or write report.", file=sys.stderr)
+    return 1
+
+
+def _analyze(args: argparse.Namespace, transport: TransportProtocol | None) -> int:
+    raw_captures = _load_captures(args.input)
+    credentials = _load_credentials(args)
+    if not credentials:
+        print(
+            "No credentials provided. Use --credentials or --credential.",
+            file=sys.stderr,
+        )
         return 1
 
+    # The explicitly configured custom auth header and API-key names are
+    # sensitive in baseline captures too, not only in replay artifacts.
+    sensitive_names = set(DEFAULT_SENSITIVE_HEADERS)
+    for credential in credentials:
+        sensitive_names.update(credential.auth_header_names)
+        if credential.api_key is not None:
+            sensitive_names.add(credential.api_key_header.lower())
+    recorder = CaptureRecorder(
+        CaptureConfig(sensitive_headers=frozenset(sensitive_names))
+    )
     # -- Parse captures into CapturedExchanges --
-    recorder = CaptureRecorder()
     input_path = Path(args.input)
     if input_path.suffix.lower() == ".har":
         exchanges: list[CapturedExchange] = []
@@ -391,29 +428,13 @@ def main(
             file=sys.stderr,
         )
 
-    # -- Load credentials --
     try:
-        credentials = _load_credentials(args)
-    except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
-        print(f"Error loading credentials: {exc}", file=sys.stderr)
+        preflight(args.scope, exchanges, credentials, args.timeout, args.allow_writes)
+    except ValueError:
+        print("Check --scope, method permissions, headers, credentials and timeout.",
+              file=sys.stderr)
         return 1
-
-    if not credentials:
-        print(
-            "No credentials provided. Use --credentials or --credential.",
-            file=sys.stderr,
-        )
-        return 1
-
-    if args.verbose:
-        labels = ", ".join(c.label for c in credentials)
-        print(f"Loaded {len(credentials)} credential(s): {labels}", file=sys.stderr)
-
-    try:
-        endpoint_policy = _load_endpoint_policy_config(args.endpoint_policy)
-    except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
-        print(f"Error loading endpoint policies: {exc}", file=sys.stderr)
-        return 1
+    endpoint_policy = _load_endpoint_policy_config(args.endpoint_policy)
 
     # -- Configure and run the pipeline --
     mode = (
@@ -431,20 +452,30 @@ def main(
     if args.verbose:
         print("Running pipeline...", file=sys.stderr)
 
-    transport = transport if transport is not None else _resolve_transport()
+    managed = None
+    if transport is None:
+        from charon.replay.httpx_transport import HttpxTransport
 
-    pipeline = Pipeline(transport=transport, config=cfg)
+        try:
+            import httpx  # noqa: F401
+        except ImportError:
+            print("Install the replay extra for HTTP support.", file=sys.stderr)
+            return 1
+        managed = HttpxTransport()
+        transport = managed
     try:
-        result = pipeline.run(
-            exchanges=exchanges,
-            credentials=credentials,
+        result = Pipeline(transport=transport, config=cfg).run(
+            exchanges=exchanges, credentials=credentials
         )
-    except Exception as exc:
-        print(f"Pipeline error: {exc}", file=sys.stderr)
-        if args.verbose:
-            import traceback
+    except Exception:
+        print("Pipeline failed. No report generated.", file=sys.stderr)
+        return 1
+    finally:
+        if managed is not None:
+            managed.close()
 
-            traceback.print_exc(file=sys.stderr)
+    if any(item.execution.result is None for item in result.artifacts):
+        print("Incomplete replay. No report generated.", file=sys.stderr)
         return 1
 
     if args.verbose:
@@ -453,46 +484,28 @@ def main(
     # -- Render and output --
     try:
         output = _render_output(result, args.format)
-    except Exception as exc:
-        print(f"Render error: {exc}", file=sys.stderr)
+    except Exception:
+        print("Report rendering failed.", file=sys.stderr)
         return 1
 
     if args.output:
-        Path(args.output).write_text(output, "utf-8")
+        from tempfile import NamedTemporaryFile
+
+        target = Path(args.output)
+        with NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            try:
+                stream.write(output.encode("utf-8"))
+                stream.close()
+                temporary.replace(target)
+            finally:
+                temporary.unlink(missing_ok=True)
         if args.verbose:
             print(f"Report written to {args.output}", file=sys.stderr)
     else:
         print(output)
 
     return 0
-
-
-def _resolve_transport() -> TransportProtocol:
-    """Resolve an HTTP transport for replay.
-
-    Uses ``HttpxTransport`` when ``httpx`` is available, otherwise falls
-    back to a stub that fails with a clear error message.
-    """
-    try:
-        import httpx  # noqa: F401
-
-        from charon.replay.httpx_transport import HttpxTransport
-
-        return HttpxTransport()
-    except ImportError:
-        from charon.replay.errors import ReplayTransportError
-        from charon.replay.transport import TransportRequest, TransportResponse
-
-        class _MissingHttpxTransport:
-            """Fallback transport that errors when used."""
-
-            def send(self, request: TransportRequest) -> TransportResponse:
-                raise ReplayTransportError(
-                    "httpx is required for network replay; "
-                    "install the 'replay' extra: pip install charon[replay]"
-                )
-
-        return _MissingHttpxTransport()
 
 
 def _render_output(

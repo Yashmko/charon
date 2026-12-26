@@ -15,7 +15,7 @@ is omitted when no policy matches.
 Pass a JSON file to `charon analyze`:
 
 ```bash
-charon analyze captures.json \
+charon analyze captures.json --scope https://api.example.test \
   --credentials credentials.json \
   --endpoint-policy endpoint-policy.json
 ```

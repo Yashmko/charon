@@ -95,7 +95,12 @@ class OwnershipEngine:
         if parsed is None:
             return result
 
-        flat = _flatten_json(parsed, "body")
+        try:
+            flat = _flatten_json(parsed, "body")
+        except RecursionError:
+            # A valid JSON body may exceed Python's traversal stack. Leave
+            # ownership unknown instead of failing the whole pipeline.
+            return result
         account_label = exchange.account_label
 
         # Track (url, account) pairs already inferred so lower-confidence
@@ -155,7 +160,7 @@ class OwnershipEngine:
             return None
         try:
             return cast(object, json.loads(body.decode("utf-8")))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return None
 
 

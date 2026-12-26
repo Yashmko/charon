@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "target": {
+    "name": "Charon local authorization fixture",
+    "repository": "docs/evaluation/local_fixture_api.py",
+    "runtime": "Python standard library http.server; loopback only",
+    "label_scope": "Labels describe the fixture route's intended authorization behaviour. The fixture is authored alongside the labels, so the labels are independent of Charon's detection logic; the route implementations are the evidence."
+  },
+  "evaluation_classes": [
+    {
+      "classification": "API1",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "name": "BOLA",
+      "rule_id": "authz.bola.cross-account-object-exposure"
+    },
+    {
+      "classification": "API3",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "name": "BOPLA",
+      "rule_id": "authz.bopla.excessive-data-exposure"
+    },
+    {
+      "classification": "API5",
+      "classification_scope": "owasp-api-security-top-10-2023",
+      "name": "BFLA",
+      "rule_id": "authz.bfla.privilege-transition"
+    },
+    {
+      "classification": "internal:missing-authorization",
+      "classification_scope": "internal",
+      "name": "Missing-authorization signal (internal Charon heuristic; not an OWASP category)",
+      "rule_id": "authz.missing-authz.no-authorization-header"
+    }
+  ],
+  "counting": {
+    "unit": "one (test case, evaluation class) pair; a case may be positive for more than one class",
+    "positive_rule": "A case is positive for a class when that class is listed in expected_classes.",
+    "negative_rule": "For each tested vulnerable or not_vulnerable case, every evaluation class not listed in expected_classes is a negative. A finding of that class on a negative case is a false positive.",
+    "deduplication": "Multiple findings of the same class for one case (for example, one per replay identity) count once."
+  },
+  "cases": [
+    {
+      "id": "bola-object-read",
+      "method": "GET",
+      "path": "/objects/101",
+      "baseline_status_code": 200,
+      "baseline_identity": "alice",
+      "expected_result": "vulnerable",
+      "expected_classes": ["API1"],
+      "rationale": "GET /objects/{id} performs no ownership check: any authenticated identity receives the full object. Alice's object 101 is returned unchanged to Bob."
+    },
+    {
+      "id": "bola-foreign-object",
+      "method": "GET",
+      "path": "/objects/102",
+      "baseline_status_code": 200,
+      "baseline_identity": "alice",
+      "expected_result": "vulnerable",
+      "expected_classes": ["API1"],
+      "rationale": "The same missing ownership check lets the baseline identity read an object owned by the replay identity (Bob's object 102)."
+    },
+    {
+      "id": "bola-third-party-object",
+      "method": "GET",
+      "path": "/objects/103",
+      "baseline_status_code": 200,
+      "baseline_identity": "alice",
+      "expected_result": "vulnerable",
+      "expected_classes": ["API1"],
+      "rationale": "Carol owns protected object 103; Alice (baseline) and Bob (replay) are both non-owners, yet GET /objects/{id} returns it unchanged. A second owner baseline under Carol on the same URL establishes a direct 0.85 ownership inference. That inference cannot suppress the exposure."
+    },
+    {
+      "id": "bola-third-party-owner-only",
+      "method": "GET",
+      "path": "/objects/103/private",
+      "baseline_status_code": 200,
+      "baseline_identity": "carol",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "Carol can read her protected object, but both non-owner replay identities (Bob and Dave) get 403. A third-party owner by itself is not a finding; the observed replay denial enforces the boundary."
+    },
+    {
+      "id": "bola-owner-only",
+      "method": "GET",
+      "path": "/objects/101/private",
+      "baseline_status_code": 200,
+      "baseline_identity": "alice",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "GET /objects/{id}/private compares the object owner with the authenticated identity and answers 403 to a non-owner. This is the intended owner-only boundary."
+    },
+    {
+      "id": "bopla-nested-exposure",
+      "method": "GET",
+      "path": "/directory",
+      "baseline_status_code": 200,
+      "baseline_identity": "anonymous",
+      "expected_result": "vulnerable",
+      "expected_classes": ["API3", "internal:missing-authorization"],
+      "rationale": "GET /directory requires no authentication and returns a nested users array that includes a password field for every account. This is excessive property exposure (API3) and an unauthenticated sensitive-data signal."
+    },
+    {
+      "id": "bopla-redacted",
+      "method": "GET",
+      "path": "/directory/redacted",
+      "baseline_status_code": 200,
+      "baseline_identity": "anonymous",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "GET /directory/redacted is public but returns only username and email; no credential, financial, or identity-secret property is exposed."
+    },
+    {
+      "id": "bfla-privilege-gap",
+      "method": "POST",
+      "path": "/admin/export",
+      "baseline_status_code": 403,
+      "baseline_identity": "carol",
+      "expected_result": "vulnerable",
+      "expected_classes": ["API5"],
+      "rationale": "POST /admin/export forbids moderators (403) but lets a regular user succeed (200). A lower-privileged identity can invoke a function a higher-privileged identity is forbidden from invoking."
+    },
+    {
+      "id": "bfla-role-boundary-401",
+      "method": "POST",
+      "path": "/admin/purge",
+      "baseline_status_code": 401,
+      "baseline_identity": "carol",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "POST /admin/purge is admin-only and answers 401 to a authenticated non-admin. The 401 baseline is an authentication boundary, not a function-level authorization denial, so it is not a privilege transition."
+    },
+    {
+      "id": "bfla-role-boundary-403",
+      "method": "POST",
+      "path": "/admin/purge403",
+      "baseline_status_code": 403,
+      "baseline_identity": "carol",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "POST /admin/purge403 is admin-only and answers 403 to an authenticated non-admin. The admin replay succeeding is the intended role boundary. Status codes alone cannot distinguish this from a real gap, so the route is declared role-restricted in the policy variant."
+    },
+    {
+      "id": "public-status",
+      "method": "GET",
+      "path": "/public/status",
+      "baseline_status_code": 200,
+      "baseline_identity": "anonymous",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "GET /public/status is intentionally public and returns only a status string and version; no object, owner, or sensitive property is involved."
+    },
+    {
+      "id": "authn-required",
+      "method": "GET",
+      "path": "/objects/102/private",
+      "baseline_status_code": 401,
+      "baseline_identity": "anonymous",
+      "expected_result": "not_vulnerable",
+      "expected_classes": [],
+      "rationale": "The owner-only route answers 401 to an unauthenticated request; the authenticated owner replay succeeding is the intended authentication boundary."
+    }
+  ]
+}

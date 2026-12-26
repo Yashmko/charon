@@ -21,7 +21,7 @@ synthetic objects. Include positive and negative cases:
 | Public resource | Allowed | Allowed | No cross-account authorization issue from access alone |
 | Private resource | Allowed | Denied | Expected owner-only behavior |
 | Broken object authorization | Allowed | Allowed to read a private object | Candidate BOLA/IDOR finding |
-| Function authorization gap | Privileged function succeeds | Lower-privilege function denied | Candidate BFLA finding |
+| Function authorization gap | Forbidden (`403`) | Granted | Candidate BFLA finding |
 | Property exposure | Sensitive property absent/filtered for lower privilege | Sensitive property appears for lower privilege | Candidate BOPLA signal, subject to policy context |
 | Authentication required | Authenticated request succeeds | Unauthenticated request denied | Expected access boundary |
 
@@ -51,3 +51,14 @@ quality; they measure different things.
 - Review captures and reports for sensitive bodies and query parameters.
 - Confirm disabled/enriched annotation behavior cannot create or suppress
   deterministic findings.
+
+## 5. Release-candidate measurements
+
+The release-candidate branch applied this plan against three authorized local
+targets: the pinned VAmPI instance, a labelled standard-library fixture with
+positive and negative controls for every rule, and the pinned ShopAPI lab.
+Exact TP/FP/FN/TN counts, precision and recall, resource consumption and
+residual limitations are recorded in
+[`evaluation/RELEASE_CANDIDATE_RESULTS.md`](evaluation/RELEASE_CANDIDATE_RESULTS.md).
+The fixture definition, ground-truth labels, run command and result summaries
+are version-controlled under [`evaluation/`](evaluation/).

@@ -189,10 +189,15 @@ class ComparisonEngine:
         base_json = self._maybe_json(baseline.body)
         other_json = self._maybe_json(other.body)
         if base_json is not None or other_json is not None:
-            diffs.extend(self._json_body_diffs(base_json, other_json))
-            return diffs
+            try:
+                diffs.extend(self._json_body_diffs(base_json, other_json))
+                return diffs
+            except RecursionError:
+                # JSON can parse at a depth that the recursive comparison
+                # flattener cannot handle. Preserve the safe digest fallback.
+                pass
 
-        # Non-JSON / binary: compare by digest only, never raw bytes.
+        # Non-JSON / too-deep / binary: compare by digest, never raw bytes.
         base_digest = _digest(baseline.body)
         other_digest = _digest(other.body)
         if base_digest != other_digest:
@@ -238,7 +243,7 @@ class ComparisonEngine:
             return None
         try:
             return cast(object, json.loads(body.decode("utf-8")))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return None
 
     @staticmethod

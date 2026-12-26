@@ -27,6 +27,7 @@ def _make_exchange(
     url: str = "https://api.example.test/api/invoices/8821",
     status_code: int = 200,
     response_body: bytes | None = b'{"id": 8821, "owner": "userA"}',
+    request_headers: tuple[tuple[str, str], ...] | None = None,
 ) -> RawExchange:
     return RawExchange(
         account_label=account_label,
@@ -34,7 +35,7 @@ def _make_exchange(
         url=url,
         status_code=status_code,
         request=RawMessage(
-            headers=(
+            headers=request_headers if request_headers is not None else (
                 ("Content-Type", "application/json"),
                 ("Authorization", "Bearer test-token"),
             ),
@@ -77,6 +78,62 @@ class TestPipeline:
         assert len(result.artifacts) == 1
         assert result.artifacts[0].comparison is not None
         assert result.artifacts[0].detection_input is not None
+
+    def test_cookie_auth_on_redacted_capture_reaches_detection(self) -> None:
+        baseline = _record(_make_exchange(
+            request_headers=(("Cookie", "sessionid=synthetic-a; theme=light"),),
+        ))
+        assert dict(baseline.request.headers)["cookie"] == "<redacted>"
+        credential = ReplayCredential(
+            label="userB", cookies=(("sessionid", "synthetic-b"),),
+            auth_header_names=frozenset({"cookie"}),
+        )
+        result = Pipeline(transport=StubTransport(response=TransportResponse(
+            status_code=200, body=b'{"id": 8821, "owner": "userA"}',
+        ))).run([baseline], [credential])
+        assert [finding.rule_id for finding in result.findings] == [
+            "authz.bola.cross-account-object-exposure"
+        ]
+        assert result.artifacts[0].detection_input is not None
+        assert result.artifacts[0].detection_input.configured_auth_header_names == (
+            frozenset({"cookie"})
+        )
+        undeclared = ReplayCredential(
+            label="userB", cookies=(("sessionid", "synthetic-b"),)
+        )
+        without_declaration = Pipeline(
+            transport=StubTransport(response=TransportResponse(
+                status_code=200, body=b'{"id": 8821, "owner": "userA"}',
+            ))
+        ).run([baseline], [undeclared])
+        assert without_declaration.finding_count == 0
+
+    def test_configured_api_key_header_reaches_detection(self) -> None:
+        baseline = _record(_make_exchange(
+            request_headers=(("X-Device-Credential", "<redacted>"),),
+        ))
+        credential = ReplayCredential(
+            label="userB", api_key="synthetic-b",
+            api_key_header="X-Device-Credential",
+        )
+        result = Pipeline(transport=StubTransport(response=TransportResponse(
+            status_code=200, body=b'{"id": 8821, "owner": "userA"}',
+        ))).run([baseline], [credential])
+        assert [finding.rule_id for finding in result.findings] == [
+            "authz.bola.cross-account-object-exposure"
+        ]
+
+    def test_deep_parseable_body_does_not_crash_pipeline(self) -> None:
+        body = b"[" * 900 + b'{"password":"synthetic"}' + b"]" * 900
+        assert isinstance(json.loads(body), list)
+        baseline = _record(_make_exchange(response_body=body))
+        result = Pipeline(transport=StubTransport(response=TransportResponse(
+            status_code=200, body=body,
+        ))).run([baseline], [ReplayCredential(label="userB", bearer_token="fake")])
+        assert all(
+            finding.rule_id != "authz.bopla.excessive-data-exposure"
+            for finding in result.findings
+        )
 
     def test_no_finding_for_same_identity(self) -> None:
         """Same-identity replay should produce no findings."""

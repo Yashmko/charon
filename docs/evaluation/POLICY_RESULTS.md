@@ -1,5 +1,10 @@
 # Part 2: Endpoint-policy evaluation
 
+> **Historical record.** This comparison is preserved unchanged. The
+> release-candidate branch corrected the rules and re-ran both the no-policy
+> and with-policy variants; see
+> [`RELEASE_CANDIDATE_RESULTS.md`](RELEASE_CANDIDATE_RESULTS.md).
+
 This evaluation compares Charon's deterministic run on the same eight VAmPI
 cases with no policy config and with the optional endpoint policy file. It also
 records a one-case cross-check against an independently labelled API security

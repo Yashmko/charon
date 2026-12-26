@@ -827,6 +827,9 @@ def main() -> int:
             "charon",
             "analyze",
             str(capture_path),
+            "--scope",
+            base_url,
+            "--allow-writes",
             "--credentials",
             str(credentials_path),
             "--format",
@@ -862,6 +865,8 @@ def main() -> int:
     summary = _summarize(ground_truth, report, observations)
     charon_command = [
         "python -m charon analyze <temporary-captures.json>",
+        "--scope <loopback-origin>",
+        "--allow-writes",
         "--credentials <temporary-credentials.json>",
         "--format json",
         "--mode deterministic",
