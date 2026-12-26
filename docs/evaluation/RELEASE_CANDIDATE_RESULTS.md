@@ -153,9 +153,9 @@ Runtime and memory scale approximately linearly with the number of
 
 Verified on the release-candidate source:
 
-- `pytest`: **340 passed**.
+- `pytest`: **348 passed**.
 - `ruff check .`: clean.
-- `mypy` (strict, 106 files): clean.
+- `mypy` (strict, 107 files): clean.
 - `python -m build`: source archive and wheel built; `twine check --strict`
   passes for both.
 - Wheel installed into a fresh virtual environment with the `replay` extra;

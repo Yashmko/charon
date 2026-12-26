@@ -11,7 +11,7 @@ evidence is in
 
 | Gate | Status | Evidence |
 | --- | --- | --- |
-| 1, 9 Installation and checks | Satisfied | Python 3.11.2 on Linux. Fresh virtual environments. `pytest`: 340 passed. `ruff check .`: clean. Strict `mypy`: clean on 106 files. `python -m build` and `twine check --strict` pass. Wheel installed into a clean environment with the `replay` extra; imports, `charon version`, `python -m charon version`, `charon analyze --help` and `pip check` verified outside the checkout. |
+| 1, 9 Installation and checks | Satisfied | Python 3.11.2 on Linux. Fresh virtual environments. `pytest`: 348 passed. `ruff check .`: clean. Strict `mypy`: clean on 107 files. `python -m build` and `twine check --strict` pass. Wheel installed into a clean environment with the `replay` extra; imports, `charon version`, `python -m charon version`, `charon analyze --help` and `pip check` verified outside the checkout. |
 | 2 Essential fixes | Satisfied | CLI rejects malformed inputs, missing replay dependency and transport failures without emitting a successful report. Output files are replaced atomically. |
 | 3, 4 Detection | Satisfied | BOLA, BFLA and BOPLA rules corrected; nested response structures and legitimate role-based access handled. Measured against VAmPI, a labelled local fixture, and ShopAPI. VAmPI API1 and API3 precision and recall are both 1; the former API3 false negative and the API1/API5 false positives are resolved. See the results page. |
 | 5 Integration | Satisfied | Version 2 report schema and positive and negative contract tests. All persisted release-candidate reports validate against the schema. |
