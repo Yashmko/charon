@@ -143,8 +143,8 @@ Measured with `docs/evaluation/measure_resources.py` on the same machine:
 
 | Workload | Replay requests | Findings | Wall clock | Peak child RSS |
 | --- | ---: | ---: | ---: | ---: |
-| Labelled fixture (`--scale 1`) | 20 | 11 | 0.229 s | 28 MB |
-| Scaled fixture (`--scale 50`) | 1000 | 550 | 1.551 s | 41 MB |
+| Labelled fixture (`--scale 1`) | 20 | 11 | 0.225 s | 27 MB |
+| Scaled fixture (`--scale 50`) | 1000 | 550 | 1.553 s | 40 MB |
 
 Runtime and memory scale approximately linearly with the number of
 `(exchange, credential)` pairs and remain modest for a laptop-scale capture.
