@@ -14,8 +14,7 @@ export default defineConfig({
       injectTo: 'head-prepend',
     }],
   }],
-  // Keep the single authoritative schema in the repository, not an edited Studio copy.
-  server: { host: '0.0.0.0', allowedHosts: true, fs: { allow: ['..'] } },
-  preview: { host: '0.0.0.0', allowedHosts: true },
+  server: { host: '127.0.0.1' },
+  preview: { host: '127.0.0.1' },
   test: { environment: 'jsdom', setupFiles: ['./tests/setup.ts'], include: ['tests/unit/**/*.test.{ts,tsx}'] },
 });

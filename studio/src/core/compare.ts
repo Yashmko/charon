@@ -49,7 +49,11 @@ function originSet(report: ReportRecord): Set<string> {
 }
 function byId(findings: Finding[]): Map<string, Finding[]> {
   const out = new Map<string, Finding[]>();
-  for (const finding of findings) out.set(finding.finding_id, [...(out.get(finding.finding_id) ?? []), finding]);
+  for (const finding of findings) {
+    const group = out.get(finding.finding_id);
+    if (group) group.push(finding);
+    else out.set(finding.finding_id, [finding]);
+  }
   return out;
 }
 function projectedPolicies(report: ReportRecord): unknown {
@@ -97,7 +101,7 @@ export function compareReports(baseline: ReportRecord, current: ReportRecord): C
       }
     }
     counts[status] += 1;
-    entries.push({ id, status, baseline: baselineFinding, current: currentFinding, changedFields });
+    entries.push({ id, status, baseline: before.length === 1 ? baselineFinding : undefined, current: after.length === 1 ? currentFinding : undefined, changedFields });
   }
   if (counts.ambiguous) warnings.push('Duplicate finding IDs prevent unambiguous matching for some entries; those entries were not classified as new or absent.');
   return {

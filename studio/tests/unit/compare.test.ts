@@ -75,6 +75,7 @@ describe('local comparison without remediation claims', () => {
     duplicates.findings[1]!.finding_id = duplicates.findings[0]!.finding_id;
     const ambiguous = compareReports(before, make(duplicates, 'duplicates.json'));
     expect(ambiguous.counts.ambiguous).toBe(1);
+    expect(ambiguous.entries.find((entry) => entry.status === 'ambiguous')?.current).toBeUndefined();
     expect(ambiguous.warnings.join(' ')).toMatch(/duplicate finding IDs/i);
   });
 });

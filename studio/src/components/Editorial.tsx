@@ -398,6 +398,8 @@ export function EditorialPlate({
   className = '',
 }: PlateProps) {
   const spine = getPlateSpineColor(variant, severity, metricValue, isSample);
+  const spineInk = ['#e05632', '#b8761a', '#d95d28', '#b88820'].includes(spine)
+    ? '#171715' : '#faf9f4';
   const spineWord = variant === 'cover'
     ? 'CHARON · V2'
     : variant === 'report'
@@ -467,7 +469,7 @@ export function EditorialPlate({
         <span className={`${isHero ? 'w-2 h-2 sm:w-3 sm:h-3' : 'w-2 h-2'} bg-[#faf9f4]`} />
         <span
           className={`${isHero ? 'text-[8px] sm:text-[10px]' : 'text-[8px]'} charon-mono font-bold uppercase tracking-[0.22em] text-[#faf9f4] whitespace-nowrap`}
-          style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+          style={{ color: spineInk, writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
         >
           {spineWord}
         </span>

@@ -12,7 +12,8 @@ function OwnershipDiagram({ records }: { records: Ownership[] }) {
   const shown = records.slice(0, 8);
   return <div className="ch-sheet ch-plate-frame-sm p-4 sm:p-5 space-y-3">
     <p className="text-xs" style={{ color: 'var(--ch-text-muted)' }}>Inferred resource → account mappings · response field shown per entry. No caller identity or mismatch is established by this chart.</p>
-    <div className="overflow-x-auto" role="region" aria-label="Scrollable ownership diagram">
+    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need focus to scroll this wide diagram. */}
+    <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Scrollable ownership diagram">
       <svg viewBox={`0 0 660 ${shown.length * 60 + 50}`} role="img" aria-label={`Diagram of ${shown.length} resource to inferred owner mappings`} className="min-w-[600px] w-full h-auto">
         <text x="14" y="22" fontSize="10" fontWeight="700" fill="var(--ch-forest)" fontFamily="ui-monospace, monospace">RESOURCE URL (OBSERVED)</text>
         <text x="390" y="22" fontSize="10" fontWeight="700" fill="var(--ch-forest)" fontFamily="ui-monospace, monospace">INFERRED OWNER</text>

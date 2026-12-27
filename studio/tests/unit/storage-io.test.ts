@@ -75,3 +75,12 @@ describe('local exports and navigation', () => {
     expect(parseRoute('#/unknown?f=untrusted').page).toBe('start');
   });
 });
+
+it('preserves unreadable current records on opt-in and later imports', () => {
+  for (const raw of ['invalid', '[{"unknown":true}]']) {
+    localStorage.setItem(REPORTS_KEY, raw);
+    expect(saveReports(localStorage, []).ok).toBe(false);
+    expect(saveReports(localStorage, [imported]).ok).toBe(false);
+    expect(localStorage.getItem(REPORTS_KEY)).toBe(raw);
+  }
+});

@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "vite",
     "build": "npm run check:validator && tsc -b && vite build",
-    "preview": "vite preview --host 0.0.0.0",
+    "preview": "vite preview",
     "typecheck": "npm run check:validator && tsc -b --pretty false",
     "lint": "eslint src tests vite.config.ts playwright.config.ts",
     "test": "npm run check:validator && vitest run",

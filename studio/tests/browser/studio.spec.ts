@@ -47,10 +47,17 @@ test('local file import, original JSON export, CSV and removal are functional wi
   const csvText = await readFile(await (await csvDownload).path(), 'utf8');
   expect(csvText).toContain('"finding_id"');
   expect(csvText).toContain('"observed_facts"');
+  for (const [label, header] of [['Policies CSV', '"method","path","policy_path"'], ['Ownership CSV', '"url","owning_account","source_field"']] as const) {
+    const download = page.waitForEvent('download');
+    await imported.getByRole('button', { name: label }).click();
+    expect(await readFile(await (await download).path(), 'utf8')).toContain(header);
+  }
   await imported.getByRole('button', { name: /Remove local-fixture.json/ }).click();
   await expect(page.getByRole('dialog', { name: 'Remove this report?' })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove report' }).click();
   await expect(page.getByText('No imported reports')).toBeVisible();
+  await nav(page, 'Overview');
+  await expect(page.getByRole('heading', { name: 'SAMPLE · Local synthetic fixture' })).toBeVisible();
   expect(outside).toEqual([]);
 });
 
@@ -227,14 +234,14 @@ test('responsive screens at required widths, both themes and main screen axe che
       expect(dims.scroll, `${name} overflow at ${width}px`).toBeLessThanOrEqual(dims.viewport + 1);
     }
     if (width === 390) {
-      await page.screenshot({ path: 'artifacts/mobile-390.png', fullPage: true });
+      await page.screenshot({ animations: 'disabled', path: 'artifacts/mobile-390.png', fullPage: true });
       await nav(page, 'Settings');
       await page.getByLabel('Appearance').selectOption('dark');
-      await page.screenshot({ path: 'artifacts/dark-mobile-390.png', fullPage: true });
+      await page.screenshot({ animations: 'disabled', path: 'artifacts/dark-mobile-390.png', fullPage: true });
     }
     if (width === 1440) {
       await nav(page, 'Overview');
-      await page.screenshot({ path: 'artifacts/overview-desktop-1440.png', fullPage: true });
+      await page.screenshot({ animations: 'disabled', path: 'artifacts/overview-desktop-1440.png', fullPage: true });
     }
   }
   await testInfo.attach('responsive-measurements', { body: Buffer.from(JSON.stringify(measurements, null, 2)), contentType: 'application/json' });
@@ -243,7 +250,93 @@ test('responsive screens at required widths, both themes and main screen axe che
   await openSample(page);
   for (const name of ['Overview', 'Findings', 'Policies', 'Ownership', 'Compare', 'Reports']) {
     await nav(page, name);
+    // Axe samples composited colors. Wait for the page reveal and theme transitions.
+    await page.evaluate(async () => {
+      await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    });
     const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(result.violations, `${name}: ${JSON.stringify(result.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })))}`).toEqual([]);
   }
+});
+
+test('closing paste discards text and unreadable storage can be cleared explicitly', async ({ page }) => {
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'Import report', exact: true }).last();
+  await open.click();
+  const paste = page.getByLabel('Report JSON', { exact: true });
+  await paste.fill('sensitive draft');
+  await page.keyboard.press('Escape');
+  await open.click();
+  await expect(paste).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => localStorage.setItem('charon.studio.reports.v1', 'invalid'));
+  await page.reload();
+  await nav(page, 'Settings');
+  await page.getByRole('button', { name: 'Clear imported reports' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear all imports' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('charon.studio.reports.v1'))).toBeNull();
+});
+
+test('another tab cannot resurrect opted-out reports on subsequent import', async ({ page, context }) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(fixturePath);
+  await nav(page, 'Settings');
+  const saving = page.getByLabel(/Save imported reports/);
+  await saving.check();
+  const other = await context.newPage();
+  await other.goto('/#/settings');
+  await expect(other.getByLabel(/Save imported reports/)).toBeChecked();
+  await saving.uncheck();
+  await expect(other.getByLabel(/Save imported reports/)).not.toBeChecked();
+  await other.getByLabel('Appearance').selectOption('dark');
+  await other.locator('input[type=file]').setInputFiles(resolve('src/samples/vampi-with-policy.json'));
+  await expect(other.getByRole('heading', { name: 'vampi-with-policy.json' })).toBeVisible();
+  expect(await other.evaluate(() => localStorage.getItem('charon.studio.reports.v1'))).toBeNull();
+  await page.reload();
+  await expect(saving).not.toBeChecked();
+});
+
+test('empty finding ID selects by position without leaking producer values into history', async ({ page }) => {
+  const data = JSON.parse(fixtureText);
+  data.findings[1].finding_id = '';
+  data.findings[1].title = 'Empty identifier record';
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles({ name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+  await nav(page, 'Findings');
+  await page.getByRole('region', { name: 'Filtered finding list' }).locator('.ch-sheet-editorial').nth(1).click();
+  await expect(page.getByRole('article', { name: /Empty identifier record/ })).toBeVisible();
+  await page.getByRole('region', { name: 'Filtered finding list' }).locator('.ch-sheet-editorial').nth(2).click();
+  expect(page.url()).not.toContain('f=');
+  await page.goBack();
+  await expect(page.getByRole('article', { name: /Empty identifier record/ })).toBeVisible();
+});
+
+test('quick navigation, horizontal keyboard scrolling, filters and comparison drill-down', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openSample(page);
+  await page.keyboard.press('Control+k');
+  await page.getByRole('dialog').getByRole('button', { name: 'Ownership' }).click();
+  const chart = page.getByRole('region', { name: 'Scrollable ownership diagram' });
+  await chart.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => chart.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'list', exact: true }).click();
+  await expect(chart).toBeHidden();
+  await page.getByRole('searchbox').fill('nonexistent-account');
+  await expect(page.getByText('No matching mappings')).toBeVisible();
+  await page.getByLabel('Active report').selectOption('sample-vampi-policy');
+  await nav(page, 'Policies');
+  await page.getByLabel('Search policies').fill('nonexistent-policy');
+  await expect(page.getByText('No matching declarations')).toBeVisible();
+  await page.getByLabel('Search policies').clear();
+  await page.getByLabel('Filter by method').selectOption('DELETE');
+  await expect(page.locator('main article')).toHaveCount(1);
+  await nav(page, 'Compare');
+  await page.getByLabel('Show status').selectOption('new');
+  await page.getByRole('button', { name: 'Inspect current' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Finding evidence' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Compare reports' })).toBeVisible();
 });

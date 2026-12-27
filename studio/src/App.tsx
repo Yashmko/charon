@@ -4,7 +4,7 @@ import { CharonMark } from './components/Editorial';
 import { ConfirmDialog, Dialog, EmptyState, ReportBadge } from './components/Ui';
 import { MAX_IMPORT_BYTES, bytesOf, formatBytes, validateReportText, type Finding, type ReportRecord } from './core/report';
 import { parseRoute, routeHash, type Page, type Route } from './core/navigation';
-import { DEFAULT_PREFS, LEGACY_REPORTS_KEY, REPORTS_KEY, deleteStoredReport, loadPreferences, loadReports, savePreferences, saveReports, verifiedRemove, type Preferences } from './core/storage';
+import { DEFAULT_PREFS, LEGACY_REPORTS_KEY, PREFS_KEY, REPORTS_KEY, deleteStoredReport, loadPreferences, loadReports, savePreferences, saveReports, verifiedRemove, type Preferences } from './core/storage';
 import { sampleReports } from './samples';
 import { StartScreen } from './screens/Start';
 import { OverviewScreen } from './screens/Overview';
@@ -42,7 +42,11 @@ function isSmallScreen(): boolean {
 export default function App() {
   const store = useMemo(() => { try { return window.localStorage; } catch { return unavailableStorage; } }, []);
   const [initialPrefs] = useState(() => loadPreferences(store));
-  const [initialReports] = useState(() => loadReports(store));
+  const [initialReports, releaseInitial] = useState(() => loadReports(store));
+  // Avoid retaining a second copy of deleted documents in the initializer state.
+  useEffect(() => { releaseInitial((initial) => ({ ...initial, reports: [] })); }, []);
+  const readGeneration = useRef(0);
+  const stale = useRef(false);
   const [prefs, setPrefs] = useState<Preferences>(initialPrefs.prefs);
   const [reports, setReports] = useState<ReportRecord[]>(initialReports.reports);
   const [savedKeys, setSavedKeys] = useState(initialReports.savedKeys);
@@ -107,7 +111,7 @@ export default function App() {
   const go = useCallback((page: Page, options: Partial<Route> = {}) => {
     const next: Route = { page };
     if (reportPages.includes(page)) next.report = options.report ?? activeKey;
-    if (page === 'findings' && options.finding) { next.finding = options.finding; next.findingIndex = options.findingIndex; }
+    if (page === 'findings') next.findingIndex = options.findingIndex;
     if (page === 'compare') { next.baseline = options.baseline ?? baselineKey; next.current = options.current ?? currentKey; }
     if (options.report) setLastKey(options.report);
     const hash = routeHash(next);
@@ -121,7 +125,7 @@ export default function App() {
   const inspect = useCallback((finding: Finding, key = activeKey, mobile = true) => {
     const matchingReport = allReports.find((r) => r.key === key);
     const findingIndex = matchingReport?.data.findings.indexOf(finding);
-    go('findings', { report: key, finding: finding.finding_id, findingIndex: findingIndex !== undefined && findingIndex >= 0 ? findingIndex : undefined });
+    go('findings', { report: key, findingIndex: findingIndex !== undefined && findingIndex >= 0 ? findingIndex : undefined });
     setMobileInspectorOpen(mobile && isSmallScreen());
   }, [activeKey, allReports, go]);
   useEffect(() => {
@@ -135,15 +139,31 @@ export default function App() {
   }, []);
   const getSaveState = useCallback((report: ReportRecord): 'saved' | 'legacy' | 'temporary' =>
     savedKeys.has(report.key) ? 'saved' : legacyKeys.has(report.key) ? 'legacy' : 'temporary', [savedKeys, legacyKeys]);
+  // Never replay a stale opt-in or recreate reports another tab removed.
+  useEffect(() => {
+    const invalidate = (event: StorageEvent) => {
+      if (event.key !== null && ![REPORTS_KEY, LEGACY_REPORTS_KEY, PREFS_KEY].includes(event.key)) return;
+      if (event.key === PREFS_KEY && loadPreferences(store).prefs.persistReports === prefs.persistReports) return;
+      stale.current = true;
+      readGeneration.current++;
+      setPrefs((previous) => ({ ...previous, persistReports: false }));
+      setSavedKeys(new Set()); setLegacyKeys(new Set());
+      setStorageError('Storage changed in another tab. Saving is paused. Export session reports and reload before changing storage.');
+    };
+    window.addEventListener('storage', invalidate);
+    return () => window.removeEventListener('storage', invalidate);
+  }, [store, prefs.persistReports]);
   const updatePrefs = (patch: Partial<Preferences>) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
+    if (stale.current) return;
     const result = savePreferences(store, next);
     if (!result.ok) { setStorageError('Display preference changed for this session but could not be saved. ' + result.error); notify('Preference not saved; see Settings.'); }
     else setStorageError(undefined);
   };
   const setPersistence = (enabled: boolean) => {
-    if (enabled === prefs.persistReports) return;
+    if (stale.current || enabled === prefs.persistReports) return;
+    readGeneration.current++;
     if (enabled) {
       const result = saveReports(store, reports);
       if (!result.ok) { setStorageError('Opt-in failed. ' + result.error); notify('Reports remain temporary; opt-in failed.'); return; }
@@ -167,16 +187,17 @@ export default function App() {
     }
   };
   const importText = (text: string, label: string) => {
+    readGeneration.current++;
     const result = validateReportText(text, label);
     if (!result.ok) { setImportErrors(result.errors); setImportOpen(true); notify('Import rejected; check validation errors.'); return; }
     const existing = allReports.find((r) => r.key === result.report.key);
     if (existing && existing.rawText !== text) {
       setImportErrors(['Local identifier collision; import cannot safely distinguish these documents. Neither document was changed.']); setImportOpen(true); return;
     }
-    if (existing) { notify('This exact report is already in the workspace.'); setImportOpen(false); go('overview', { report: existing.key }); return; }
+    if (existing) { notify('This exact report is already in the workspace.'); setPaste(''); setImportOpen(false); go('overview', { report: existing.key }); return; }
     const next = [result.report, ...reports];
     setReports(next); setImportErrors([]); setImportOpen(false); setPaste('');
-    if (prefs.persistReports) {
+    if (prefs.persistReports && !stale.current) {
       const saved = saveReports(store, next);
       if (saved.ok) { setSavedKeys(new Set(next.map((r) => r.key))); setStorageError(undefined); }
       else { setStorageError('Imported report is in this session only: ' + saved.error); notify('Import opened, but storage write failed.'); }
@@ -184,15 +205,17 @@ export default function App() {
     go('overview', { report: result.report.key });
   };
   const importFile = async (file: File) => {
+    const generation = ++readGeneration.current;
     if (file.size > MAX_IMPORT_BYTES) {
       setImportErrors([`File exceeds the ${formatBytes(MAX_IMPORT_BYTES)} limit.`]); setImportOpen(true); return;
     }
     try {
       const bytes = await file.arrayBuffer();
+      if (generation !== readGeneration.current) return;
       const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
       importText(text, file.name || 'Local JSON file');
     }
-    catch { setImportErrors(['Could not read the file as UTF-8 JSON. It was not imported.']); setImportOpen(true); }
+    catch { if (generation !== readGeneration.current) return; setImportErrors(['Could not read the file as UTF-8 JSON. It was not imported.']); setImportOpen(true); }
   };
   const refreshSaved = () => {
     const loaded = loadReports(store);
@@ -201,12 +224,18 @@ export default function App() {
   };
   const confirmPending = () => {
     if (!pending) return;
+    if (stale.current) { setPending(undefined); return; }
+    readGeneration.current++;
+    setPaste(''); setPaletteQuery(''); setImportErrors([]);
     if (pending.kind === 'delete') {
       const result = deleteStoredReport(store, pending.report.rawText);
       if (!result.ok) { setStorageError('Deletion not fully verified: ' + result.error); notify('Could not confirm removal; report remains in workspace.'); refreshSaved(); setPending(undefined); return; }
       setReports((prev) => prev.filter((r) => r.key !== pending.report.key));
       refreshSaved();
-      if (activeKey === pending.report.key) go('reports');
+      if (activeKey === pending.report.key) {
+        setLastKey(reports.find((r) => r.key !== activeKey)?.key ?? sampleReports[0]?.key ?? '');
+        go('reports');
+      }
       notify('Report removed from workspace and matching stored entries verified removed.');
     } else if (pending.kind === 'legacy') {
       const result = verifiedRemove(store, LEGACY_REPORTS_KEY);
@@ -221,17 +250,18 @@ export default function App() {
       } else {
         setReports([]); setSavedKeys(new Set()); setLegacyKeys(new Set()); setLegacyPresent(false);
         setReadWarnings([]); setStorageError(undefined);
+        setLastKey(sampleReports[0]?.key ?? '');
         if (activeReport?.source === 'imported') go('reports');
         notify('Imported reports and both Studio report storage keys verified removed.');
       }
     }
     setPending(undefined);
   };
-  const storedBytes = (() => { try { return bytesOf(store.getItem(REPORTS_KEY) ?? ''); } catch { return 0; } })();
+  const storedBytes = route.page !== 'settings' ? 0 : (() => { try { return bytesOf(store.getItem(REPORTS_KEY) ?? ''); } catch { return 0; } })();
   const openImport = () => { setImportErrors([]); setImportOpen(true); setMenuOpen(false); setPaletteOpen(false); };
   const menuLinks = [...navItems, ...utilityItems];
   const paletteMatches = menuLinks.filter((item) => item.label.toLowerCase().includes(paletteQuery.toLowerCase()));
-  const findingMatches = paletteQuery.trim().length > 1 && activeReport
+  const findingMatches = paletteOpen && paletteQuery.trim().length > 1 && activeReport
     ? activeReport.data.findings.filter((f) => `${f.title} ${f.finding_id}`.toLowerCase().includes(paletteQuery.toLowerCase())).slice(0, 8) : [];
 
   return <div className="charon-root min-h-screen flex flex-col" data-theme={resolvedTheme} data-density={prefs.density} data-motion={prefs.motion}>
@@ -273,8 +303,8 @@ export default function App() {
         : route.page === 'start' ? <StartScreen onSample={() => go('overview', { report: sampleReports[0]?.key })} onImport={openImport} onFile={(file) => void importFile(file)} onHelp={() => go('help')} savedCount={savedKeys.size} onResume={() => go('overview', { report: reports.find((r) => savedKeys.has(r.key))?.key })} />
           : route.page === 'overview' && activeReport ? <OverviewScreen report={activeReport} saveState={getSaveState(activeReport)} onFindings={() => go('findings')} onInspect={(f) => inspect(f)} onPolicies={() => go('policies')} onOwnership={() => go('ownership')} onNotify={notify} />
             : route.page === 'findings' && activeReport ? <FindingsScreen key={activeReport.key} report={activeReport} selectedId={route.finding} selectedIndex={route.findingIndex} onSelect={(f, mobile) => inspect(f, activeReport.key, mobile)} onNotify={notify} mobileOpen={mobileInspectorOpen} onCloseMobile={() => setMobileInspectorOpen(false)} defaultTech={prefs.defaultShowTechDetails} modalActive={importOpen || menuOpen || paletteOpen || Boolean(pending) || mobileInspectorOpen} />
-              : route.page === 'policies' && activeReport ? <PoliciesScreen report={activeReport} onInspect={(f) => inspect(f)} />
-                : route.page === 'ownership' && activeReport ? <OwnershipScreen report={activeReport} onInspect={(f) => inspect(f)} />
+              : route.page === 'policies' && activeReport ? <PoliciesScreen key={activeReport.key} report={activeReport} onInspect={(f) => inspect(f)} />
+                : route.page === 'ownership' && activeReport ? <OwnershipScreen key={activeReport.key} report={activeReport} onInspect={(f) => inspect(f)} />
                   : route.page === 'compare' ? <CompareScreen reports={allReports} baselineKey={baselineKey} currentKey={currentKey} onSetBaseline={(key) => go('compare', { baseline: key })} onSetCurrent={(key) => go('compare', { current: key })} onInspect={(f, key) => inspect(f, key)} getSaveState={getSaveState} />
                     : route.page === 'reports' ? <ReportsScreen reports={allReports} activeKey={activeKey} getSaveState={getSaveState} onOpen={(key) => go('overview', { report: key })} onImport={openImport} onDelete={(report) => setPending({ kind: 'delete', report })} onClear={() => setPending({ kind: 'clear' })} onNotify={notify} warnings={readWarnings} legacyPresent={legacyPresent} />
                       : route.page === 'help' ? <HelpScreen onImport={openImport} onReports={() => go('reports')} />
@@ -296,7 +326,7 @@ export default function App() {
         {findingMatches.map((f, i) => <button key={`${f.finding_id}-${i}`} type="button" onClick={() => inspect(f)} className="ch-btn-ghost px-3 py-2 min-h-10 w-full text-left break-all"><Search size={14} className="inline mr-2" aria-hidden="true" />{f.title} · {f.finding_id}</button>)}
         {!paletteMatches.length && !findingMatches.length && <p className="text-xs">No matching destinations.</p>}</div>
     </Dialog>
-    <Dialog open={importOpen} onClose={() => setImportOpen(false)} title="Import a CHARON v2 report">
+    <Dialog open={importOpen} onClose={() => { readGeneration.current++; setImportOpen(false); setPaste(''); setImportErrors([]); }} title="Import a CHARON v2 report">
       <p className="text-xs" style={{ color: 'var(--ch-text-secondary)' }}>Local only. JSON up to {formatBytes(MAX_IMPORT_BYTES)}; imported reports are session-only unless saving is explicitly enabled in Settings. Source text is preserved for original JSON export.</p>
       <button type="button" onClick={() => fileInput.current?.click()} className="ch-btn-primary px-4 py-2 min-h-11 inline-flex items-center gap-2 text-xs font-semibold"><Upload size={16} aria-hidden="true" /> Choose JSON file</button>
       <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--ch-text-muted)' }}><span className="h-px flex-1" style={{ backgroundColor: 'var(--ch-rule-subtle)' }} /> OR PASTE JSON <span className="h-px flex-1" style={{ backgroundColor: 'var(--ch-rule-subtle)' }} /></div>

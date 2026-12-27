@@ -114,8 +114,12 @@ export function FindingsScreen({ report, selectedId, selectedIndex, onSelect, on
     return results;
   }, [report, query, severity, classification, threshold, order]);
   const byIndex = selectedIndex !== undefined ? report.data.findings[selectedIndex] : undefined;
-  const selected = selectedId ? filtered.find((f) => f === byIndex && f.finding_id === selectedId)
-    ?? (byIndex === undefined ? filtered.find((f) => f.finding_id === selectedId) : undefined) : filtered[0];
+  // Index-only routes keep arbitrary report identifiers out of browser history.
+  // Continue to honor older links that supplied an identifier.
+  const selected = selectedIndex !== undefined
+    ? filtered.find((f) => f === byIndex && (selectedId === undefined || f.finding_id === selectedId))
+    : selectedId !== undefined ? filtered.find((f) => f.finding_id === selectedId) : filtered[0];
+  const visibleCount = Math.max(limit, selected ? filtered.indexOf(selected) + 1 : 0);
   useEffect(() => { setLimit(80); }, [report.key, query, severity, classification, threshold, order]);
   useEffect(() => {
     if (!selected || modalActive) return;
@@ -147,7 +151,7 @@ export function FindingsScreen({ report, selectedId, selectedIndex, onSelect, on
       <section aria-label="Filtered finding list" className="min-w-0 space-y-2">
         <div className="flex items-center justify-between text-xs" style={{ color: 'var(--ch-text-muted)' }}><span className="inline-flex items-center gap-1"><Filter size={14} aria-hidden="true" /> {filtered.length} of {report.data.finding_count} findings</span><button type="button" onClick={reset} className="ch-btn-ghost px-2 py-1 min-h-9 underline">Reset filters</button></div>
         {filtered.length === 0 && <EmptyState icon={FileSearch} title="No matches" description="Adjust search or filters to see findings."><button type="button" onClick={reset} className="ch-btn-outline px-3 py-2 min-h-10">Clear filters</button></EmptyState>}
-        <div className="space-y-1.5">{filtered.slice(0, Math.max(limit, selected ? filtered.indexOf(selected) + 1 : limit)).map((finding, index) => <button key={`${finding.finding_id}-${index}`} type="button"
+        <div className="space-y-1.5">{filtered.slice(0, visibleCount).map((finding, index) => <button key={`${finding.finding_id}-${index}`} type="button"
           aria-current={selected === finding ? 'true' : undefined} onClick={() => onSelect(finding, true)}
           className="ch-sheet-editorial w-full text-left flex gap-3 items-start px-3 min-h-[90px]"
           style={{ paddingTop: 'var(--ch-row-py)', paddingBottom: 'var(--ch-row-py)', borderLeft: selected === finding ? '3px solid var(--ch-forest)' : '3px solid transparent' }}>
@@ -156,7 +160,7 @@ export function FindingsScreen({ report, selectedId, selectedIndex, onSelect, on
             <span className="block text-[13px] font-medium ch-clamp-2 ch-wrap-anywhere">{finding.title}</span>
             <span className="block text-[10px] charon-mono truncate" style={{ color: 'var(--ch-text-muted)' }}>{finding.finding_id}</span></span>
         </button>)}</div>
-        {filtered.length > limit && <button type="button" onClick={() => setLimit((n) => n + 80)} className="ch-btn-outline px-4 py-2 min-h-11 w-full text-xs">Show next 80 findings</button>}
+        {filtered.length > visibleCount && <button type="button" onClick={() => setLimit(visibleCount + 80)} className="ch-btn-outline px-4 py-2 min-h-11 w-full text-xs">Show next 80 findings</button>}
       </section>
       <div className="hidden lg:block ch-sheet p-4 xl:p-6 min-w-0 sticky top-[112px] max-h-[calc(100dvh-130px)] overflow-y-auto" aria-live="polite">{inspector}</div>
     </div>

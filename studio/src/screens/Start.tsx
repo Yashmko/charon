@@ -49,7 +49,7 @@ export function StartScreen({ onSample, onImport, onFile, onHelp, savedCount, on
             <span className="inline-flex items-center gap-2"><Info size={14} aria-hidden="true" /> Report saving is off by default</span>
           </div>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--ch-text-muted)' }}>
-            Charon report v2 JSON, up to {formatBytes(MAX_IMPORT_BYTES)}. Drop a file here or choose Import. No API calls, scanning, accounts, or remote processing; reports stay in this browser session unless you explicitly enable device storage.
+            Charon report v2 JSON, up to {formatBytes(MAX_IMPORT_BYTES)}. Drop a file here or choose Import report. Files stay in this browser.
           </p>
           <p className="text-[11px] charon-mono" style={{ color: 'var(--ch-der-fg)' }}>Built-in examples are synthetic, read-only evaluation reports.</p>
         </div>

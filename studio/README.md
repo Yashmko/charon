@@ -9,10 +9,10 @@ From the repository root, with Node.js 22 and npm 10+:
 ```bash
 cd studio
 npm ci --no-audit --no-fund
-npm run dev -- --port 4173        # http://localhost:4173; development only
+npm run dev -- --port 4173        # http://127.0.0.1:4173; development only
 # OR:
 npm run build                    # checks generated schema validator and types
-npm run preview -- --port 4174    # http://localhost:4174; built static site
+npm run preview -- --port 4174    # http://127.0.0.1:4174; built static site
 ```
 
 Studio needs no Python server, API credentials, cloud account, external font/image, or browser extension. The production build is a static directory, `studio/dist/`, which can be served locally by any static-file server. The built HTML includes a CSP with `connect-src 'none'` and no `unsafe-eval`. Vite development mode uses its local HMR connection and therefore does **not** enforce that production CSP; evaluate the production build for deployment/security checks. Do not publicly deploy without project authorization.
@@ -40,7 +40,7 @@ Browser tests use a pinned, npm-packaged headless Chromium and its included libr
 7. **Reports** — imported session documents and read-only synthetic samples, JSON/CSV downloads, verified deletion with confirmation, distinct saved/legacy/temporary badges.
 8. **Help, Settings, About** — producer-format guide, display and explicitly opt-in storage controls, attribution/limitations.
 
-The top bar and mobile navigation reach the main screens. A `#/page?r=...&f=...&i=...` hash supports back/forward and a local finding position; it contains **local navigation keys**, not producer metadata. `Ctrl/⌘+K` opens quick navigation; Findings supports `j/k` outside controls, and arrow/Home/End switch focused inspector tabs. Escape closes native modal dialogs; the trigger regains focus. The skip link targets main content.
+The top bar and mobile navigation reach the main screens. A `#/page?r=...&i=...` hash supports back/forward and a local finding position; it contains **local navigation keys**, not producer metadata. `Ctrl/⌘+K` opens quick navigation; Findings supports `j/k` outside controls, and arrow/Home/End switch focused inspector tabs. Escape closes native modal dialogs; the trigger regains focus. The skip link targets main content.
 
 ## Authoritative contract and compatibility corrections
 
@@ -91,9 +91,22 @@ The production CSP blocks network connections and dynamic code compilation. No t
 | `src/App.tsx`, `src/main.tsx` | Screen orchestration, routes/history, import state, verified persistence and navigation; React root. |
 | `tests/unit/`, `tests/browser/`, `playwright.config.ts` | Schema, compare, IO/storage, component, end-to-end, responsive, keyboard, axe and static-build CSP checks. |
 
+## Privacy and navigation
+
+New finding links use the local report fingerprint and row position. Older
+links containing a finding ID still work. Clearing imports does not remove
+browser history or downloaded files. Closing Import discards pasted text.
+If Studio cannot read saved records, it refuses to overwrite them during
+opt-in or import. Clear imported reports in Settings explicitly removes
+both current and legacy report data after confirmation.
+
+The preview uses 127.0.0.1. A library previously saved under localhost
+will remain at that origin. Use the original hostname and port to export
+those reports before switching. Changing origins does not transfer consent.
+
 ## Verification and limits
 
-Run `npm run test:all` for up-to-date local results. The clean-install final local run passed **25 unit/component tests** and **14 Chromium browser tests** (including 320, 375, 390, 768, 1024, 1280, 1440 and 1920 px width checks, with no document-width overflow), strict TypeScript, ESLint with zero errors, production build/CSP check, and automated axe WCAG 2.0/2.1/2.2 A/AA tagged checks with zero flagged violations across all screen groups and two themes. The pinned production build was approximately **375.01 KB JS / 94.22 KB gzip** and **29.44 KB CSS / 7.19 KB gzip**. A single local Chromium measurement with a 3,948,437-byte synthetic JSON / 1,996 findings took **955 ms** from file selection to overview, **82 ms** for a finding search and **104 ms** to DOMContentLoaded in this sandbox; it is an observation, **not** a cross-device performance guarantee. Test runs vary; this is the clean-install final local run. The existing Python suite also passed 365 tests; Ruff passed and mypy found no issues in 107 source files. `npm audit --omit=dev` reported zero runtime dependency vulnerabilities at that run.
+Run `npm run test:all` for up-to-date local results. The suite checks the schema, TypeScript, lint, components, the production build and Chromium workflows. It measures responsive layouts from 320 to 1920 px and logs timings for a synthetic 4 MB report. Accessibility scans wait for transitions to finish. The local server binds to IPv4 loopback. Storage is scoped to the browser origin, including hostname and port. Use one tab for storage changes. If another tab changes reports or consent, export session copies and reload before saving again.
 
 Automated axe results and keyboard smoke tests are **not** a WCAG certification or a full screen-reader/manual audit. Browser E2E currently covers Chromium, not Safari/Firefox. The v2 schema leaves some strings and confidence ranges unrestricted; Studio reports them without pretending a stronger contract. It cannot authenticate report provenance, infer policy enforcement, prove remediation or display absent request/response bodies. LocalStorage quotas vary by browser. Legacy object storage cannot recover original whitespace/BOM. There is no multi-version report migration guarantee.
 

@@ -1,4 +1,4 @@
-import { localKey, validateReportText, type ReportRecord } from './report';
+import { validateReportText, type ReportRecord } from './report';
 
 /** Older prototype keys are read-only until the user explicitly requests removal. */
 export const LEGACY_REPORTS_KEY = 'charon_studio_imported_reports_v2';
@@ -37,6 +37,18 @@ export function verifiedRemove(store: StoragePort, key: string): { ok: boolean; 
 }
 export function saveReports(store: StoragePort, reports: ReportRecord[]): { ok: boolean; error?: string } {
   const imports = reports.filter((r) => r.source === 'imported');
+  // Refuse to overwrite unreadable records or data absent from this workspace.
+  try {
+    const raw = store.getItem(REPORTS_KEY);
+    if (raw !== null) {
+      const existing: unknown = JSON.parse(raw);
+      const texts = new Set(imports.map((report) => report.rawText));
+      if (!Array.isArray(existing) || existing.some((item: unknown) =>
+        !object(item) || typeof item.rawText !== 'string' || !texts.has(item.rawText))) {
+        return { ok: false, error: 'Unrecognized saved data. Review storage before replacing it.' };
+      }
+    }
+  } catch { return { ok: false, error: 'Could not read existing reports. Storage was left untouched.' }; }
   if (!imports.length) return verifiedRemove(store, REPORTS_KEY);
   return verifiedWrite(store, REPORTS_KEY, JSON.stringify(imports.map(({ label, rawText, originalTextExact }) => ({ label, rawText, originalTextExact }))));
 }
@@ -96,7 +108,7 @@ export function loadReports(store: StoragePort): LoadedReports {
           result.report.originalTextExact = false;
           result.report.warnings.push('Source text was not retained by older browser storage; JSON export is reconstructed from stored data.');
         }
-        const existing = reports.find((r) => r.key === localKey(text));
+        const existing = reports.find((r) => r.key === result.report.key);
         if (existing) {
           if (existing.rawText !== text) warnings.push('Two stored reports have the same local fingerprint; one could not be shown. Data was not deleted.');
           if (existing.rawText === text) (legacy ? legacyKeys : savedKeys).add(existing.key);

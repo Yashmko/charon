@@ -15,8 +15,8 @@ export function OverviewScreen({ report, saveState, onFindings, onInspect, onPol
   const policies = report.data.policy_declarations;
   return <div className="ch-enter max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-7">
     <PageHeading eyebrow="01 / report overview" title={report.label}
-      description="A local reading of the producer's recorded report v2 fields. The label comes from the filename or the sample catalog, not report metadata."
-      actions={<button type="button" onClick={() => { try { exportReport(report, 'json'); onNotify('Original JSON downloaded.'); } catch { onNotify('Download could not start.'); } }} className="ch-btn-outline px-3 py-2 min-h-10 inline-flex items-center gap-2 text-xs"><Download size={15} aria-hidden="true" /> {report.originalTextExact ? 'Original JSON' : 'Reconstructed JSON'}</button>} />
+      description="The report name comes from the file or sample catalog."
+      actions={<button type="button" onClick={() => { try { exportReport(report, 'json'); onNotify(report.originalTextExact ? 'Original JSON download started.' : 'Reconstructed JSON download started.'); } catch { onNotify('Download could not start.'); } }} className="ch-btn-outline px-3 py-2 min-h-10 inline-flex items-center gap-2 text-xs"><Download size={15} aria-hidden="true" /> {report.originalTextExact ? 'Original JSON' : 'Reconstructed JSON'}</button>} />
     <div className="flex flex-wrap gap-2 items-center"><ReportBadge report={report} state={saveState} /><span className="text-xs charon-mono" style={{ color: 'var(--ch-text-muted)' }}>Schema v{report.data.schema_version} · {report.data.mode} mode · {report.data.finding_count} recorded findings</span></div>
     {report.warnings.map((warning) => <Notice key={warning} kind="warning">{warning}</Notice>)}
     <div className="grid grid-cols-1 md:grid-cols-[minmax(220px,300px)_minmax(0,1fr)] gap-7 lg:gap-10 items-start">

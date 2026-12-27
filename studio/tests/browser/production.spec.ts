@@ -33,6 +33,10 @@ test('light/dark, start/settings/about and mobile modal pass automated WCAG 2.2 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(production);
   const check = async (name: string) => {
+    // Axe samples composited colors. Wait for the page reveal and theme transitions.
+    await page.evaluate(async () => {
+      await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
+    });
     const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
     expect(result.violations, `${name}: ${JSON.stringify(result.violations.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })))}`).toEqual([]);
   };
