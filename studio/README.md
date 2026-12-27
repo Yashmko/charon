@@ -2,6 +2,8 @@
 
 A **passive, local-first report reader** for the existing CHARON engine. Studio does not replay requests, scan APIs, authenticate, contact a backend, upload reports, or produce security findings. The approved archival editorial design (graph-paper ivory, matte charcoal, forest/sage/terracotta, cover plates, logo and geometric diagrams) is retained; its prototype's incompatible data model is **not**.
 
+**Production:** [charon-studio.vercel.app](https://charon-studio.vercel.app/) (Vercel Hobby; static site).
+
 ## Run locally
 
 From the repository root, with Node.js 22 and npm 10+:
@@ -15,7 +17,7 @@ npm run build                    # checks generated schema validator and types
 npm run preview -- --port 4174    # http://127.0.0.1:4174; built static site
 ```
 
-Studio needs no Python server, API credentials, cloud account, external font/image, or browser extension. The production build is a static directory, `studio/dist/`, which can be served locally by any static-file server. The built HTML includes a CSP with `connect-src 'none'` and no `unsafe-eval`. Vite development mode uses its local HMR connection and therefore does **not** enforce that production CSP; evaluate the production build for deployment/security checks. Do not publicly deploy without project authorization.
+Studio needs no Python server, API credentials, cloud account, external font/image, or browser extension. The production build is a static directory, `studio/dist/`, which can be served locally by any static-file server. The built HTML includes a CSP with `connect-src 'none'` and no `unsafe-eval`. Vite development mode uses its local HMR connection and therefore does **not** enforce that production CSP; evaluate the production build for deployment/security checks. The Vercel URL above is the authorized public deployment.
 
 ```bash
 npm run check:validator   # generated validator must match docs/report-v2.schema.json
@@ -28,6 +30,14 @@ npm run test:all          # typecheck + lint + unit + build/browser
 ```
 
 Browser tests use a pinned, npm-packaged headless Chromium and its included libraries; no browser CDN is required. CI runs the same checks in the `studio` job alongside the existing Python matrix.
+
+## Production hosting
+
+The Vercel Hobby project `charon-studio` is linked to `Yashmko/charon` with `main` as its production branch. Project root: `studio`; framework: **Vite**; install: `npm ci --no-audit --no-fund`; build: `npm run build`; output: `dist`. The build needs `docs/report-v2.schema.json` outside the Studio root for its authoritative validator check; Vercel's **Include source files outside the root directory** setting is enabled. No application environment variables, backend, runtime functions, analytics or report uploads are required. Routes use URL fragments, so no catch-all server rewrite is needed.
+
+[`vercel.json`](vercel.json) applies the production HTTP security headers. Its CSP preserves the existing build-time HTML policy (including `connect-src 'none'` and no `unsafe-eval`) and adds `frame-ancestors 'none'`; it also configures nosniff, no-referrer, frame denial, a restrictive Permissions-Policy and HSTS. The production HTML retains its CSP meta tag. Vercel serves only static pages and assets; report content and hash routes stay in the browser. JSON import, search, comparison and download are local actions.
+
+Storage is **origin-scoped**. Previously saved imports at [the prior deployment](https://charon-studio.tenacioushost512.chatgpt.site/) or on localhost are not copied to `charon-studio.vercel.app`, and their consent does not transfer. Export needed reports at the old origin before switching. The earlier site was left operational during verification.
 
 ## Screens and workflows
 
