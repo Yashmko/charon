@@ -34,3 +34,39 @@ jobs:
         run: ruff check .
       - name: Type check
         run: mypy
+
+  studio:
+    name: Studio · schema, types, lint, unit & browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - name: Install pinned Studio dependencies
+        working-directory: studio
+        run: npm ci --no-audit --no-fund
+      - name: Check authoritative schema / generated validator and TypeScript
+        working-directory: studio
+        run: npm run typecheck
+      - name: Lint TypeScript and accessibility patterns
+        working-directory: studio
+        run: npm run lint
+      - name: Run unit and component tests
+        working-directory: studio
+        run: npm run test
+      - name: Build and test Chromium workflows, responsive layouts and axe
+        working-directory: studio
+        run: npm run test:browser
+      - name: Upload browser failures (if any)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-browser-failures
+          path: studio/test-results/
+          if-no-files-found: ignore
